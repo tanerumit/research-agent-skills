@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{ python_package_name }}"
+version = "0.0.1"
+description = "{{ description }}"
+readme = "{% if project_type == 'hybrid' %}python/README.md{% else %}README.md{% endif %}"
+license = { text = "{{ license }}" }
+authors = [
+  { name = "{{ author_name }}", email = "{{ author_email }}" },
+]
+requires-python = ">={{ python_version_min }}"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.0",
+  "pytest-cov",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["{% if project_type == 'hybrid' %}python/{{ python_package_name }}{% else %}src/{{ python_package_name }}{% endif %}"]
+
+[tool.pytest.ini_options]
+testpaths = ["{% if project_type == 'hybrid' %}python/tests{% else %}tests{% endif %}"]
+addopts = "--tb=short"
+
+[tool.ruff]
+line-length = 88
+src = ["{% if project_type == 'hybrid' %}python{% else %}src{% endif %}"]

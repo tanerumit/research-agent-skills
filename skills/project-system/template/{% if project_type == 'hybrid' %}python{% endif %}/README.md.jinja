@@ -1,0 +1,19 @@
+# {{ python_package_name }}
+
+Python component of the `{{ project_slug }}` package.
+
+## Install (standalone)
+
+```bash
+pip install -e ".[dev]"
+# or via pixi (recommended):
+pixi install
+```
+
+## Tests
+
+```bash
+pytest python/tests/
+# or:
+pixi run test-py
+```

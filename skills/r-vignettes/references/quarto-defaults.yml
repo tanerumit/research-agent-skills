@@ -1,0 +1,41 @@
+# Quarto YAML Defaults for Vignettes
+#
+# Copy this block into the YAML front matter of every new or revised vignette.
+# Adapt `title`, `subtitle`, and `author` per vignette. Everything else is
+# the project standard and should not be changed without explicit instruction.
+
+---
+title: "<Clear, descriptive title>"
+subtitle: "<Package name or domain context>"
+author: ""
+date: today
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: false
+    code-tools: true
+    code-copy: true
+    highlight-style: github
+    smooth-scroll: true
+    self-contained: true
+execute:
+  eval: true
+  echo: true
+  warning: false
+  message: false
+editor:
+  markdown:
+    wrap: sentence
+---
+
+# Hidden setup chunk (place immediately after YAML)
+#
+# ```{r}
+# #| label: setup-hidden
+# #| include: false
+# knitr::opts_chunk$set(comment = "#>")
+# ```

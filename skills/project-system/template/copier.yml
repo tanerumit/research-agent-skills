@@ -1,0 +1,89 @@
+# Unified Copier template for workspace/<project>/ repositories.
+# https://copier.readthedocs.io/
+#
+# Uses the jinja2-time extension for the license year, so it is a "trusted"
+# template: run `copier copy --trust` / `copier update --trust`.
+# Install once:  pip install copier jinja2-time
+
+_jinja_extensions:
+  - jinja2_time.TimeExtension
+
+_skip_if_exists:
+  - DESCRIPTION
+  - "*.Rproj"
+
+project_type:
+  type: str
+  help: "Project type (drives which language files are scaffolded)"
+  choices: [generic, r, python, hybrid]
+  default: generic
+
+board_view:
+  type: str
+  help: "dev/ task-board view (obsidian ships TODO.base; markdown uses the generated dev/TODO.md)"
+  choices: [obsidian, markdown]
+  default: obsidian
+
+project_name:
+  type: str
+  help: "Human-readable project name (e.g. My Awesome Package)"
+
+project_slug:
+  type: str
+  help: "R package name -- letters, numbers, dots only; must start with a letter (CRAN rules)"
+  when: "{{ project_type in ['r', 'hybrid'] }}"
+  default: "{{ project_name | lower | replace(' ', '.') | replace('-', '.') }}"
+  validator: >-
+    {% if not (project_slug | regex_search('^[A-Za-z][A-Za-z0-9.]+$')) %}
+    Must start with a letter and contain only letters, numbers, or dots.
+    {% endif %}
+
+python_package_name:
+  type: str
+  help: "Python package name -- lowercase letters, numbers, underscores"
+  when: "{{ project_type in ['python', 'hybrid'] }}"
+  default: "{{ project_name | lower | replace('.', '_') | replace('-', '_') | replace(' ', '_') }}"
+  validator: >-
+    {% if not (python_package_name | regex_search('^[a-z][a-z0-9_]+$')) %}
+    Must be lowercase letters, numbers, or underscores.
+    {% endif %}
+
+author_name:
+  type: str
+  help: "Author full name"
+
+author_email:
+  type: str
+  help: "Author email"
+
+author_orcid:
+  type: str
+  help: "ORCID (optional, e.g. 0000-0000-0000-0000; leave blank to omit)"
+  default: ""
+
+github_user:
+  type: str
+  help: "GitHub username (used for the repo link in README)"
+  default: ""
+
+description:
+  type: str
+  help: "One-sentence project description"
+
+license:
+  type: str
+  help: "License"
+  choices: [MIT, Apache-2.0, GPL-3, LGPL-3]
+  default: MIT
+
+r_version_min:
+  type: str
+  help: "Minimum R version"
+  when: "{{ project_type in ['r', 'hybrid'] }}"
+  default: "4.1.0"
+
+python_version_min:
+  type: str
+  help: "Minimum Python version"
+  when: "{{ project_type in ['python', 'hybrid'] }}"
+  default: "3.11"

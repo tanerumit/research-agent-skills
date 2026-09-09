@@ -1,0 +1,4 @@
+interface:
+  display_name: "R Discipline"
+  short_description: "Help with R coding, style, and package workflows"
+  default_prompt: "Use $r-discipline to implement and validate an R package change with targeted tests."

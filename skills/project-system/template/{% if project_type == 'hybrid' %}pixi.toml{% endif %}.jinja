@@ -1,0 +1,28 @@
+[workspace]
+name = "{{ project_slug }}"
+description = "{{ description }}"
+authors = ["{{ author_name }} <{{ author_email }}>"]
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
+
+[dependencies]
+python = ">={{ python_version_min }}"
+r-base = ">={{ r_version_min }}"
+r-devtools = "*"
+r-testthat = "*"
+r-roxygen2 = "*"
+r-reticulate = "*"
+pip = "*"
+pytest = ">=7.0"
+pytest-cov = "*"
+
+[pypi-dependencies]
+{{ python_package_name }} = { path = ".", editable = true }
+
+[tasks]
+check   = { cmd = "Rscript -e 'devtools::check()'", description = "Run R CMD CHECK" }
+test-r  = { cmd = "Rscript -e 'devtools::test()'",  description = "Run R unit tests" }
+docs-r  = { cmd = "Rscript -e 'devtools::document()'", description = "Regenerate roxygen docs" }
+test-py = { cmd = "pytest python/tests/", description = "Run Python unit tests" }
+lint    = { cmd = "ruff check python/", description = "Lint Python code" }
+test    = { depends-on = ["test-r", "test-py"], description = "Run all tests" }

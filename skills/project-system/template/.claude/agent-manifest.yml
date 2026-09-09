@@ -1,0 +1,8 @@
+# Provider-neutral project activation source for Claude and Codex.
+# Keep provider directories as generated adapters.
+roles: []
+skills:
+  - brain-agent-system
+  - project-instructions
+  - project-system
+  - todo-board

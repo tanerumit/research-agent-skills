@@ -1,0 +1,49 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*.code-workspace
+
+# Secrets / environment
+.env
+.env.*
+
+# Disposable / temp -- ONE scratch dir, at the root
+.tmp/
+output/
+*.log
+*.tmp
+
+# Runtime projections -- regenerate from .claude/agent-manifest.yml.
+# The manifest is the tracked source and lives inside .claude/, so ignore that
+# directory's generated contents rather than the directory itself.
+.agents/
+.codex/
+.claude/*
+!.claude/agent-manifest.yml
+{% if project_type in ['r', 'hybrid'] %}
+# R
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+inst/doc/
+*.Rcheck/
+/docs
+{% endif %}{% if project_type in ['python', 'hybrid'] %}
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.eggs/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+{% endif %}{% if project_type == 'hybrid' %}
+# pixi
+.pixi/
+pixi.lock
+{% endif %}

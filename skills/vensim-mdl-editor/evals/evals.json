@@ -1,0 +1,23 @@
+{
+  "skill_name": "vensim-mdl-editor",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I have a Vensim CLD file at /sessions/youthful-magical-edison/mnt/wrt/vensim/examples/shire_basin_hydropower_cld.mdl — can you restyle it with these changes: make all fonts Arial size 14, set all node borders to dark blue (0-0-180) with a light blue fill (220-235-255), make all arrow thickness 192, and show polarity signs (+/-) on all arrows? Save the result to /sessions/youthful-magical-edison/mnt/wrt/vensim/shire_basin_styled.mdl",
+      "expected_output": "A modified .mdl file with Arial 14 font on all nodes, dark blue borders, light blue fills, arrow thickness 192, and polarity signs visible on all arrows.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Please open the WASH model at /sessions/youthful-magical-edison/mnt/wrt/vensim/examples/wrt-wash-base.2mdl and apply a subcomponent color scheme: nodes in group 1 should get orange border (200-100-0) with peach fill (255-235-200), and individually color the 'Resilience' node with a bold black border and gold fill (255-215-0). Also increase all polarity sign font size to 22pt bold Arial. Save to /sessions/youthful-magical-edison/mnt/wrt/vensim/wrt-wash-styled.mdl",
+      "expected_output": "A styled .mdl file where group 1 nodes have orange/peach coloring, Resilience has black/gold styling, and polarity labels are 22pt bold Arial.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "In the agriculture CLD at /sessions/youthful-magical-edison/mnt/wrt/vensim/examples/wrt-agriculture_1.mdl, I need to add a new variable called 'Market price volatility' at position (2800, 1400), connected FROM 'Agricultural market access' TO 'Farmer livelihoods' via this new node. Use a rectangle shape, red border (200-0-0), light red fill (255-220-220). Both new arrows should have + polarity and thickness 192. Save to /sessions/youthful-magical-edison/mnt/wrt/vensim/wrt-agri-extended.mdl",
+      "expected_output": "A .mdl file with a new 'Market price volatility' node and two new causal arrows, properly referenced in the equations section.",
+      "files": []
+    }
+  ]
+}

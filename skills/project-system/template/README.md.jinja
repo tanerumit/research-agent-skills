@@ -1,0 +1,100 @@
+{%- set repo_slug = project_name | lower | replace(' ', '-') | replace('_', '-') -%}
+# {{ project_name }}
+
+> {{ description }}
+
+Repository: <https://github.com/{{ github_user }}/{{ repo_slug }}>
+
+## Status
+
+Active development.
+{% if project_type in ['r', 'hybrid'] %}
+## Installation
+
+```r
+# install from GitHub once published:
+# pak::pak("{{ github_user }}/{{ project_slug }}")
+```
+{% endif %}{% if project_type == 'python' %}
+## Installation
+
+```bash
+pip install -e ".[dev]"
+```
+{% endif %}{% if project_type == 'hybrid' %}
+This project ships optional Python tooling under
+`python/{{ python_package_name }}/`, managed via [pixi](https://prefix.dev/) and
+usable standalone or via `reticulate` from R.
+{% endif %}
+## Project structure
+
+```text
+{{ repo_slug }}/
+├── AGENTS.md / CLAUDE.md      # agent instructions (AGENTS.md canonical; CLAUDE.md imports it)
+├── README.md
+{%- if project_type in ['r', 'hybrid'] %}
+├── NEWS.md                    # notable feature / behaviour changes (R / pkgdown convention)
+{%- else %}
+├── CHANGELOG.md               # notable feature / behaviour changes (Keep a Changelog)
+{%- endif %}
+├── .claude/agent-manifest.yml  # shared runtime activation source (tracked)
+├── .agents/ .codex/            # generated runtime adapters (gitignored)
+├── dev/                       # project workflow — see dev/README.md
+{%- if board_view == 'obsidian' %}
+│   ├── TODO.base LOG.md       #   open-work board (Obsidian) & closed-work ledger
+{%- else %}
+│   ├── TODO.md LOG.md         #   open-work board (generated) & closed-work ledger
+{%- endif %}
+│   ├── tasks/ decisions/ reviews/  #   open board items, decisions, review notes
+│   ├── reference/ milestones/ #   current references & frozen milestone records
+│   └── drafts/ workflows/ scripts/ # transient notes, processes & dev scripts
+{%- if project_type in ['r', 'hybrid'] %}
+├── R/ man/ DESCRIPTION        # R package source, generated docs, package metadata
+├── tests/testthat/            # R unit tests
+├── inst/                      # extdata/ (shipped data) + extcode/ (external code)
+{%- endif %}
+{%- if project_type == 'hybrid' %}
+├── python/                    # Python package, tests, and scripts (parallel to R/)
+├── pixi.toml                  # unified R + Python environment + task runner
+{%- endif %}
+{%- if project_type == 'python' %}
+├── src/{{ python_package_name }}/ tests/   # Python package source and tests
+{%- endif %}
+{%- if project_type in ['python', 'hybrid'] %}
+├── pyproject.toml             # Python packaging and tool config
+{%- endif %}
+├── output/                    # generated results / figures / model outputs (gitignored)
+└── LICENSE
+```
+
+## Development
+{% if project_type == 'hybrid' %}
+```bash
+pixi install       # unified R + Python environment
+pixi run test      # run all tests
+```
+{% elif project_type == 'r' %}
+```r
+devtools::load_all(); devtools::test()
+```
+{% elif project_type == 'python' %}
+```bash
+pip install -e ".[dev]"
+pytest
+```
+{% else %}
+See `AGENTS.md` for build, test, and lint commands.
+{% endif %}
+See `dev/README.md` for the project workflow and `AGENTS.md` for full
+instructions.
+
+## About
+
+Scaffolded with the **`project-system`** skill — a unified capability for
+project setup (structure + Copier scaffolding) and the lean day-to-day
+task / handoff / review / closure workflow. The `dev/` grammar and workflow
+files come from that skill; see `dev/README.md`.
+
+## License
+
+{{ license }} (c) {% now 'utc', '%Y' %} [{{ github_user }}](https://github.com/{{ github_user }})

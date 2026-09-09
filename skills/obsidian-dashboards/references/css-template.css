@@ -1,0 +1,775 @@
+/* Obsidian Dashboards — drop-in styling snippet.
+   --------------------------------------------------------------------------
+   Scope: every rule is prefixed with `.dashboard` so this only affects notes
+   that declare `cssclasses: [dashboard]` in their frontmatter.
+
+   To use a different class name (e.g. `brain-dashboard`, `ops-dashboard`):
+   find/replace `dashboard` → `<your-class-name>` once across this file.
+
+   Theme context: tested against the Minimal theme on Obsidian 1.5+. The
+   width and padding overrides exist to defeat Minimal's `body.table-wide`
+   rule, which otherwise pushes tables past the file-line-width and breaks
+   left-alignment with headings.
+
+   Sections
+   --------
+   1. Reading column width
+   2. Top-level block widths (defeat Minimal table-wide)
+   3. Table frame, alignment, headings
+   4. Sortable + searchable view
+   5. Filter chip strip (inline + shared)
+   6. Stat cards
+   7. Severity dots
+   8. Inline chips + wrapping chip-list cells
+   9. Tagged value pills (score / grade / state)
+   9a. Per-scope state pills (one property, several config scopes)
+   10. Repo count badge
+   11. Callout layout (defensive normalisation)
+   12. Magnitude bars + click-to-expand drawer
+   13. Responsive (narrow-viewport column-drop)
+   -------------------------------------------------------------------------- */
+
+/* ============================================================================
+   1. Reading column width — pin tables, callouts, and dataview blocks to a
+      consistent column. 1.8x the file-line-width gives wide tables and
+      multi-column wiring sections room without sprawling edge-to-edge.
+      Tune the multiplier per dashboard if a narrower or wider read suits
+      the content.
+   ========================================================================== */
+
+.markdown-preview-view.dashboard .markdown-preview-sizer,
+.markdown-source-view.dashboard .cm-sizer,
+.markdown-source-view.dashboard .cm-contentContainer {
+  max-width: calc(var(--file-line-width) * 1.8) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+/* Hide the frontmatter properties block in Reading view so the dashboard's
+   first viewport is content, not metadata. Source mode and the Properties
+   command still edit it. Drop this rule if you want properties visible. */
+.markdown-preview-view.dashboard .metadata-container {
+  display: none !important;
+}
+
+/* ============================================================================
+   2. Top-level blocks share that width. `!important` beats Minimal's
+      body.table-wide / body.image-wide rules.
+   ========================================================================== */
+
+.dashboard .block-language-dataview,
+.dashboard .block-language-dataviewjs,
+.dashboard .callout,
+.dashboard table,
+.dashboard .dataview.table-view-table,
+.dashboard .cm-embed-block.cm-table-widget,
+.dashboard .HyperMD-table-row,
+body.table-wide .dashboard table,
+body.table-wide .dashboard .HyperMD-table-row,
+body.table-max  .dashboard table,
+body.table-max  .dashboard .HyperMD-table-row {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+}
+
+/* Dataview wrappers: zero inline-axis padding/margin so output starts at the
+   same x as h2/h3 / paragraph text. */
+.dashboard .block-language-dataview,
+.dashboard .block-language-dataviewjs {
+  overflow-x: auto;
+  min-width: 0;
+  margin: 0.5em 0;
+  padding: 0;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* ============================================================================
+   3. Uniform table frame — flush left, no cell-padding indent on first/last
+      column. Tables visually align with the H2/H3 above them.
+   ========================================================================== */
+
+.dashboard table,
+.dashboard .dataview.table-view-table {
+  margin: 0.75em 0 0.75em 0;
+  margin-left: 0 !important;
+  margin-inline-start: 0 !important;
+  border-collapse: collapse;
+  border-spacing: 0 !important;
+  table-layout: auto;
+  font-family: var(--font-text);
+  font-size: var(--font-text-size);
+  line-height: var(--line-height-normal);
+  color: var(--text-normal);
+}
+
+/* Outer table wrappers Obsidian/Minimal can introduce. Each gets zeroed so
+   nothing pushes the table off the column edge. */
+.dashboard .table-wrapper,
+.dashboard .el-table,
+.dashboard .markdown-rendered .table-wrapper,
+.dashboard .dataview,
+.dashboard .dataview-result-table,
+.dashboard .cm-table-widget,
+.dashboard .HyperMD-table-row {
+  margin-left: 0 !important;
+  margin-inline-start: 0 !important;
+  padding-left: 0 !important;
+  padding-inline-start: 0 !important;
+}
+
+/* `text-align: left` is intentionally omitted so Markdown's column-alignment
+   hints survive: `---:` produces `<th/td align="right">` and `:---:` produces
+   `align="center"`. Hardcoding left here would override them. The attribute
+   selectors below carry that alignment onto the body cells. */
+.dashboard table th,
+.dashboard table td,
+.dashboard .dataview.table-view-table th,
+.dashboard .dataview.table-view-table td {
+  padding: 6px 10px;
+  vertical-align: top;
+  border: none;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Respect Markdown column-alignment markers. Right-aligned (numeric) columns
+   get tabular figures so digits line up vertically. */
+.dashboard table th[align="right"],
+.dashboard table td[align="right"],
+.dashboard .dataview.table-view-table th[align="right"],
+.dashboard .dataview.table-view-table td[align="right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard table th[align="center"],
+.dashboard table td[align="center"],
+.dashboard .dataview.table-view-table th[align="center"],
+.dashboard .dataview.table-view-table td[align="center"] {
+  text-align: center;
+}
+
+/* Zero horizontal padding on the leading and trailing cells so the first
+   column sits flush with h2/h3 left edges. */
+.dashboard table th:first-child,
+.dashboard table td:first-child,
+.dashboard .dataview.table-view-table th:first-child,
+.dashboard .dataview.table-view-table td:first-child {
+  padding-left: 0 !important;
+}
+.dashboard table th:last-child,
+.dashboard table td:last-child,
+.dashboard .dataview.table-view-table th:last-child,
+.dashboard .dataview.table-view-table td:last-child {
+  padding-right: 0 !important;
+}
+
+/* Second-column shrink-to-fit. By the conventions in `recipes-cells.md` (status
+   palette + chip-filter source column), column 2 across dashboard tables
+   tends to be a short categorical token — Theme, Source, Kind. Hugging
+   it to its content removes the gap between that column and the next,
+   freeing horizontal space for the wider downstream columns (multi-line
+   chip stacks, role/skill lists, wiki article-name links). Opt out per
+   table by wrapping the block in `<div class="dashboard-wide-second">…</div>`
+   when column 2 needs to hold prose or longer content. */
+.dashboard table th:nth-child(2),
+.dashboard table td:nth-child(2),
+.dashboard .dataview.table-view-table th:nth-child(2),
+.dashboard .dataview.table-view-table td:nth-child(2) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.dashboard .dashboard-wide-second table th:nth-child(2),
+.dashboard .dashboard-wide-second table td:nth-child(2),
+.dashboard .dashboard-wide-second .dataview.table-view-table th:nth-child(2),
+.dashboard .dashboard-wide-second .dataview.table-view-table td:nth-child(2) {
+  width: auto;
+  white-space: normal;
+}
+
+.dashboard table th,
+.dashboard .dataview.table-view-table th {
+  font-weight: 600;
+  background: transparent;
+  border-bottom: 2px solid var(--table-border-color);
+}
+
+.dashboard table tbody tr,
+.dashboard .dataview.table-view-table tbody tr {
+  border-bottom: 1px solid var(--table-border-color);
+}
+.dashboard table tbody tr:last-child,
+.dashboard .dataview.table-view-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.dashboard table a,
+.dashboard .dataview.table-view-table a {
+  font-weight: inherit;
+}
+
+/* Tables embedded inside callouts align with callout body */
+.dashboard .callout-content table,
+.dashboard .callout-content .dataview.table-view-table {
+  margin-left: 0 !important;
+  margin-right: 0;
+}
+
+/* Defeat any theme rule that left-pads h2/h3 so they share an x-origin
+   with the tables above them. */
+.dashboard h1,
+.dashboard h2,
+.dashboard h3,
+.dashboard h4,
+.dashboard p {
+  margin-left: 0 !important;
+  padding-left: 0 !important;
+}
+
+/* Page H1 sits flush at the top — no empty leader line above the
+   dashboard title. */
+.dashboard h1 {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+/* dv.header() subheadings inside dataviewjs blocks read as sibling markdown */
+.dashboard .block-language-dataviewjs h4 {
+  margin-top: 1.25em;
+  margin-bottom: 0.35em;
+  font-size: 1.05em;
+}
+
+/* ============================================================================
+   4. Sortable + searchable tables (used by the dv.view sortable component)
+   ========================================================================== */
+
+.dashboard .dashboard-sortable {
+  width: 100%;
+}
+
+.dashboard .dashboard-sortable-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 0.5em 0;
+}
+
+.dashboard .dashboard-sortable-search {
+  flex: 1 1 auto;
+  padding: 4px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font: inherit;
+}
+.dashboard .dashboard-sortable-search:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+.dashboard .dashboard-sortable-count {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.dashboard .dashboard-sortable-th {
+  cursor: pointer;
+  user-select: none;
+}
+.dashboard .dashboard-sortable-th:hover {
+  color: var(--interactive-accent);
+}
+.dashboard .dashboard-sortable-th[data-sorted] {
+  color: var(--interactive-accent);
+  border-bottom: 2px solid var(--interactive-accent);
+}
+.dashboard .dashboard-sortable-th[data-sorted] .dashboard-sortable-arrow {
+  color: var(--interactive-accent);
+}
+.dashboard .dashboard-sortable-th:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+.dashboard .dashboard-sortable-arrow {
+  color: var(--text-muted);
+  font-size: 0.8em;
+  margin-left: 2px;
+}
+
+/* ============================================================================
+   5. Filter chip strip — exact-match filter that ANDs with the text search.
+      Two variants:
+        .dashboard-sortable-chips      — inline strip, scoped to one table.
+        .dashboard-shared-filter       — page-level strip, drives multiple
+                                         tables via a `dashboard-filter:<ch>`
+                                         CustomEvent on `document`.
+   ========================================================================== */
+
+.dashboard .dashboard-sortable-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 0.6em 0;
+}
+
+.dashboard .dashboard-shared-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0.4em 0 1em 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--background-secondary-alt, var(--background-secondary));
+}
+
+.dashboard .dashboard-chip-filter {
+  padding: 2px 9px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 999px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.dashboard .dashboard-chip-filter:hover {
+  color: var(--text-normal);
+  border-color: var(--interactive-accent);
+}
+.dashboard .dashboard-chip-filter.is-active {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.dashboard .dashboard-chip-filter:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+/* ============================================================================
+   6. Stat cards — used in top-of-page snapshots. Big tabular number, small
+      uppercase label, optional warning accent.
+   ========================================================================== */
+
+.dashboard .dashboard-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0.5em 0 1.25em 0;
+}
+
+.dashboard .dashboard-stat {
+  flex: 1 1 140px;
+  min-width: 140px;
+  padding: 12px 14px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dashboard .dashboard-stat-value {
+  font-size: 1.8em;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+.dashboard .dashboard-stat-label {
+  font-size: 0.78em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.dashboard .dashboard-stat--warn {
+  border-color: var(--color-orange, #d68b00);
+  border-left-width: 3px;
+}
+.dashboard .dashboard-stat--warn .dashboard-stat-value {
+  color: var(--color-orange, #d68b00);
+}
+
+/* ============================================================================
+   7. Severity dot — for inline use inside data cells (e.g. an Index page's
+      Health summary table). Problems tables themselves rely on the icon in
+      the Issue column for severity; no row stripe is painted.
+   ========================================================================== */
+
+.dashboard .dashboard-sev-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.dashboard .dashboard-sev-dot--critical { background: var(--color-red,    #d04444); }
+.dashboard .dashboard-sev-dot--warning  { background: var(--color-orange, #d68b00); }
+.dashboard .dashboard-sev-dot--info     { background: var(--color-cyan,   #4090c8); }
+
+/* ============================================================================
+   8. Inline chips + wrapping chip-list cells — for many-to-many relationships
+      rendered in one column. Chips themselves never break; the list wraps.
+   ========================================================================== */
+
+.dashboard .dashboard-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 7px;
+  margin: 2px 4px 2px 0;
+  border-radius: 4px;
+  background: var(--background-secondary);
+  font-size: 0.92em;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.dashboard .dashboard-chip a,
+.dashboard .dashboard-chip code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+.dashboard .dashboard-chip-cond {
+  color: var(--text-muted);
+  font-style: italic;
+  font-size: 0.88em;
+}
+.dashboard .dashboard-chip--missing {
+  background: rgba(208, 68, 68, 0.14);
+  outline: 1px solid rgba(208, 68, 68, 0.40);
+}
+.dashboard .dashboard-chip--missing code {
+  color: var(--color-red, #d04444);
+}
+
+/* Wrapping chip-list cell. Wrap each inner chip in `.dashboard-chip-list`
+   when a cell carries five or more links — comma-joining forces the column
+   wide and ugly. */
+.dashboard .dashboard-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  white-space: normal;
+  word-break: break-word;
+}
+.dashboard .dashboard-chip-list .dashboard-chip {
+  white-space: nowrap;
+}
+
+/* ============================================================================
+   9. Tagged value pills — small inline pill carrying a value plus a
+      state-driven colour. Examples: score (74 C), grade (A-), age (90d).
+      Background tint, not solid fill, so the pill reads as a tag, not a
+      button. Use sparingly: one or two coloured columns per table at most.
+   ========================================================================== */
+
+.dashboard .dashboard-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dashboard .dashboard-pill--ok   { background: rgba(64, 160, 80, 0.18); color: var(--color-green,  #3a8c3a); }
+.dashboard .dashboard-pill--warn { background: rgba(214, 139, 0, 0.20); color: var(--color-orange, #b07300); }
+.dashboard .dashboard-pill--crit { background: rgba(208, 68, 68, 0.20); color: var(--color-red,    #b03434); }
+.dashboard .dashboard-pill--na   { color: var(--text-faint); }
+
+/* ============================================================================
+   9a. Per-scope state pills — one pill per configuration scope, stacked so a
+       narrow column stays readable. The leading letter is the scope, the
+       trailing route word is the rule that produced the state, and tint is
+       the state itself: strong accent = enabled directly, faint accent =
+       enabled indirectly, plain secondary = lazy/on-demand, transparent =
+       not reached. Reuse this accent family anywhere else on the dashboard
+       that means "unconditional", so one tint keeps one meaning.
+       Recipe: `recipes-scope-pills.md`.
+   ========================================================================== */
+
+.dashboard .dashboard-load-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.dashboard .dashboard-load {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 0.88em;
+  white-space: nowrap;
+}
+
+/* Scope letter — a gutter marker, so bold but faint; it must not compete with
+   the state word beside it. */
+.dashboard .dashboard-load-scope {
+  color: var(--text-faint);
+  font-weight: 600;
+}
+
+/* Route word — the *why*, subordinate to the state it qualifies. */
+.dashboard .dashboard-load-route {
+  color: var(--text-faint);
+  font-size: 0.86em;
+}
+
+/* The rgba line in each tinted rule is the fallback for renderers without
+   `color-mix()`. Keep both lines when copying. */
+.dashboard .dashboard-load--on {
+  background: rgba(120, 160, 230, 0.16);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-secondary));
+  color: var(--text-normal);
+}
+
+.dashboard .dashboard-load--weak {
+  background: rgba(120, 160, 230, 0.08);
+  background: color-mix(in srgb, var(--interactive-accent) 7%, var(--background-secondary));
+}
+
+.dashboard .dashboard-load--lazy {
+  background: var(--background-secondary);
+}
+
+.dashboard .dashboard-load--off {
+  background: transparent;
+  color: var(--text-faint);
+}
+
+/* ============================================================================
+   10. Repo count badge — small rounded count next to a wrapping chip-list
+       cell, used in aggregate-by-operation rows.
+   ========================================================================== */
+
+.dashboard .dashboard-repo-count {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  vertical-align: baseline;
+}
+
+/* ============================================================================
+   11. Callout layout — defensive normalisation. Width/padding resets above
+       can interfere with Minimal's flex layout for `.callout-title`, which
+       clips or hides the leading icon SVG.
+   ========================================================================== */
+
+.dashboard .callout {
+  padding: 0 !important;
+  overflow: visible !important;
+}
+.dashboard .callout-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 10px 14px !important;
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+.dashboard .callout-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 auto !important;
+  width: 18px !important;
+  height: 18px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+.dashboard .callout-icon svg {
+  width: 18px !important;
+  height: 18px !important;
+  display: block !important;
+}
+.dashboard .callout-title-inner {
+  flex: 1 1 auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font-weight: 600;
+}
+.dashboard .callout-content {
+  padding: 0 14px 12px 14px !important;
+  margin: 0 !important;
+}
+.dashboard .callout-content > :first-child { margin-top: 0 !important; }
+.dashboard .callout-content > :last-child  { margin-bottom: 0 !important; }
+
+/* ============================================================================
+   12. Magnitude bars + click-to-expand drawer — one row per category rendered
+       as a CSS-grid track set: name | 1fr bar-track | fixed-ch numeric cells.
+       The fixed-ch numeric tracks keep the cells aligned vertically ACROSS
+       rows regardless of how long each bar is. A row click reveals a drawer
+       spanning grid-column 2 / -1 with the top-N detail. Class names match
+       the "Magnitude bars + click-to-expand drawer" recipe in recipes-blocks.md.
+
+       Tune the track template (name width, number of numeric cells, their
+       widths) to the columns your data needs.
+   ========================================================================== */
+
+.dashboard .dashboard-bar-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0.25em 0 0.75em 0;
+}
+
+/* Tracks: name | bar (flexes) | value | percent. Add more fixed-ch numeric
+   tracks (files, count, …) as columns require; keep them right-aligned with
+   fixed minimums so they line up vertically across every row. */
+.dashboard .dashboard-bar-row {
+  display: grid;
+  grid-template-columns:
+    minmax(110px, 14ch)   /* name       */
+    1fr                   /* bar track  */
+    7ch                   /* value      */
+    6ch;                  /* percent    */
+  align-items: center;
+  column-gap: 12px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.08s ease-out;
+}
+.dashboard .dashboard-bar-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+/* Soft "other"/aggregate footer row — a dashed rule sets it off from the
+   real categories above it. */
+.dashboard .dashboard-bar-row--other {
+  margin-top: 4px;
+  border-top: 1px dashed var(--background-modifier-border);
+  padding-top: 6px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.dashboard .dashboard-bar-row--other .dashboard-bar-name {
+  color: var(--text-muted);
+}
+
+.dashboard .dashboard-bar-name {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-normal);
+  font-size: 0.92em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bar lives in its own track so the numeric cells to its right stay aligned
+   across rows. */
+.dashboard .dashboard-bar-track {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.dashboard .dashboard-bar {
+  position: relative;
+  height: 12px;
+  background: var(--background-modifier-border);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+}
+
+/* Optional two-segment stacked bar (e.g. tracked vs. untracked share within
+   the category). Drop these two rules if your bars are single-segment. */
+.dashboard .dashboard-bar-tracked {
+  height: 100%;
+  background: var(--color-green, #2ea043);
+  opacity: 0.85;
+}
+.dashboard .dashboard-bar-untracked {
+  height: 100%;
+  background: var(--color-orange, #d68b00);
+  opacity: 0.55;
+}
+
+/* Fixed-ch numeric cells. Right-aligned, tabular figures so digits align. */
+.dashboard .dashboard-bar-cell {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85em;
+  text-align: right;
+  white-space: nowrap;
+}
+.dashboard .dashboard-bar-cell--value { color: var(--text-normal); font-weight: 600; }
+.dashboard .dashboard-bar-cell--pct   { color: var(--text-muted); }
+.dashboard .dashboard-bar-cell--files { color: var(--text-muted); }
+
+/* Drawer spans from the bar's left edge to the row's right edge (skips the
+   name column), so it reads as detail hanging under the bar. */
+.dashboard .dashboard-bar-drawer {
+  grid-column: 2 / -1;
+  margin: 4px 0 8px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--background-modifier-border);
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+.dashboard .dashboard-bar-drawer ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.dashboard .dashboard-bar-drawer li {
+  font-variant-numeric: tabular-nums;
+}
+.dashboard .dashboard-bar-drawer code {
+  font-size: 0.95em;
+}
+
+/* ============================================================================
+   13. Responsive — narrow-viewport column-drop. At a phone / narrow-split
+       breakpoint, hide the low-priority numeric cells and reshape the bar
+       grid to fewer tracks rather than letting the table overflow. Adapt the
+       breakpoint and the hidden-cell list to your own columns.
+   ========================================================================== */
+
+@media (max-width: 760px) {
+  /* Pin the reading column to the viewport so nothing spills sideways. */
+  .markdown-preview-view.dashboard .markdown-preview-sizer,
+  .markdown-source-view.dashboard .cm-sizer,
+  .markdown-source-view.dashboard .cm-contentContainer {
+    width: calc(100vw - 28px) !important;
+    max-width: calc(100vw - 28px) !important;
+  }
+
+  /* Drop the secondary numeric cell(s) and collapse the bar grid to
+     name | bar | value — the drawer restretches to grid-column 2 / -1. */
+  .dashboard .dashboard-bar-row {
+    grid-template-columns: minmax(90px, 12ch) 1fr 7ch;
+    column-gap: 8px;
+  }
+  .dashboard .dashboard-bar-cell--pct,
+  .dashboard .dashboard-bar-cell--files {
+    display: none;
+  }
+  .dashboard .dashboard-bar-drawer {
+    grid-column: 2 / -1;
+  }
+}
