@@ -14,15 +14,54 @@ _skip_if_exists:
 
 project_type:
   type: str
-  help: "Project type (drives which language files are scaffolded)"
-  choices: [generic, r, python, hybrid]
-  default: generic
+  help: "Analysis workspace, Python package, or R package (old names remain valid for existing answers)"
+  choices: [analysis, python-package, r-package, generic, scripts, python, r, hybrid]
+  default: analysis
+
+kind:
+  type: str
+  when: false
+  default: "{{ {'generic': 'analysis', 'scripts': 'analysis', 'python': 'python-package', 'r': 'r-package', 'hybrid': 'r-package'}.get(project_type, project_type) }}"
+
+with_python:
+  type: bool
+  help: "Include the parallel Python package in this R package"
+  when: "{{ kind == 'r-package' }}"
+  default: "{{ project_type == 'hybrid' }}"
+
+analysis_languages:
+  type: str
+  multiselect: true
+  help: "Analysis languages (select none for a workspace without a managed environment)"
+  choices: [r, python]
+  when: "{{ kind == 'analysis' }}"
+  default: "{{ [] if project_type == 'generic' else ['r', 'python'] }}"
+
+has_r:
+  type: bool
+  when: false
+  default: "{{ kind == 'r-package' or (kind == 'analysis' and 'r' in analysis_languages) }}"
+
+has_python:
+  type: bool
+  when: false
+  default: "{{ kind == 'python-package' or (kind == 'r-package' and with_python) or (kind == 'analysis' and 'python' in analysis_languages) }}"
+
+uses_pixi:
+  type: bool
+  when: false
+  default: "{{ (kind == 'analysis' and analysis_languages | length > 0) or (kind == 'r-package' and with_python) }}"
+
+brain_activation:
+  type: bool
+  help: "Opt into Brain-managed agent activation (requires the Brain tooling)"
+  default: false
 
 board_view:
   type: str
-  help: "dev/ task-board view (obsidian ships TODO.base; markdown uses the generated dev/TODO.md)"
-  choices: [obsidian, markdown]
-  default: obsidian
+  help: "dev/ task-board view, generated after board adoption (markdown: dev/TODO.md; obsidian: dev/TODO.base)"
+  choices: [none, markdown, obsidian]
+  default: none
 
 project_name:
   type: str
@@ -31,7 +70,7 @@ project_name:
 project_slug:
   type: str
   help: "R package name -- letters, numbers, dots only; must start with a letter (CRAN rules)"
-  when: "{{ project_type in ['r', 'hybrid'] }}"
+  when: "{{ kind == 'r-package' }}"
   default: "{{ project_name | lower | replace(' ', '.') | replace('-', '.') }}"
   validator: >-
     {% if not (project_slug | regex_search('^[A-Za-z][A-Za-z0-9.]+$')) %}
@@ -41,7 +80,7 @@ project_slug:
 python_package_name:
   type: str
   help: "Python package name -- lowercase letters, numbers, underscores"
-  when: "{{ project_type in ['python', 'hybrid'] }}"
+  when: "{{ kind == 'python-package' or (kind == 'r-package' and with_python) }}"
   default: "{{ project_name | lower | replace('.', '_') | replace('-', '_') | replace(' ', '_') }}"
   validator: >-
     {% if not (python_package_name | regex_search('^[a-z][a-z0-9_]+$')) %}
@@ -79,11 +118,11 @@ license:
 r_version_min:
   type: str
   help: "Minimum R version"
-  when: "{{ project_type in ['r', 'hybrid'] }}"
+  when: "{{ has_r }}"
   default: "4.1.0"
 
 python_version_min:
   type: str
   help: "Minimum Python version"
-  when: "{{ project_type in ['python', 'hybrid'] }}"
+  when: "{{ has_python }}"
   default: "3.11"

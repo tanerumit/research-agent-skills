@@ -1,0 +1,18 @@
+[
+  {
+    "id": "direct",
+    "query": "Repair a Pixi locked install that fails only on Windows for our docs environment.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "Our docs task installs on Linux but the Windows runner cannot solve the same conda-forge dependencies from the checked-in polyglot workspace manifest. Diagnose it.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour",
+    "query": "Fix a Python parser that drops zero rainfall values. The project has pixi.lock and its environment works.",
+    "should_trigger": false,
+    "expected_skill": "python-discipline"
+  }
+]

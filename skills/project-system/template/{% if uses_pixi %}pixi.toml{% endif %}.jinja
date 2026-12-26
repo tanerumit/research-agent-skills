@@ -1,0 +1,69 @@
+[workspace]
+name = "{{ project_slug if (kind == 'r-package' and with_python) else project_name | lower | replace(' ', '-') | replace('_', '-') }}"
+description = "{{ description }}"
+authors = ["{{ author_name }} <{{ author_email }}>"]
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
+
+[dependencies]
+{% if has_python or (brain_activation and board_view != 'none') %}
+python = ">={{ python_version_min }}"
+{% endif %}{% if has_r %}
+r-base = ">={{ r_version_min }}"
+{% endif %}
+{%- if (kind == 'r-package' and with_python) %}
+r-devtools = "*"
+r-testthat = "*"
+r-roxygen2 = "*"
+r-reticulate = "*"
+pip = "*"
+pytest = ">=7.0"
+pytest-cov = "*"
+{%- endif %}
+{% if has_python %}ruff = "*"
+{% endif %}
+{%- if brain_activation and board_view != 'none' %}
+pyyaml = "*"                   # board CLI (dev/scripts/todo.py)
+{%- endif %}
+{%- if (kind == 'r-package' and with_python) %}
+
+[pypi-dependencies]
+{{ python_package_name }} = { path = ".", editable = true }
+
+[tasks]
+check   = { cmd = "Rscript -e 'devtools::check()'", description = "Run R CMD CHECK" }
+test-r  = { cmd = "Rscript -e 'devtools::test()'",  description = "Run R unit tests" }
+docs-r  = { cmd = "Rscript -e 'devtools::document()'", description = "Regenerate roxygen docs" }
+test-py = { cmd = "pytest python/tests/", description = "Run Python unit tests" }
+lint    = { cmd = "ruff check python/", description = "Lint Python code" }
+test    = { depends-on = ["test-r", "test-py"], description = "Run all tests" }
+{%- else %}
+
+[tasks]
+{% if has_r %}check-r  = { cmd = "Rscript dev/scripts/check-r.R", description = "Parse R analysis scripts" }
+{% endif %}{% if has_python %}
+check-py = { cmd = "python dev/scripts/check-python.py", description = "Parse Python scripts" }
+lint     = { cmd = "ruff check .", description = "Lint Python scripts" }
+{% endif %}
+check    = { depends-on = {{ ((['check-r'] if has_r else []) + (['check-py', 'lint'] if has_python else [])) | tojson }}, description = "Check selected analysis languages" }
+{%- endif %}
+{%- if brain_activation and board_view != 'none' %}
+todo     = { cmd = "python dev/scripts/todo.py", description = "Manage the project task board" }
+{%- endif %}
+{%- if kind == 'analysis' and has_python %}
+
+# No pyproject.toml here: keep ruff's cache under .tmp/ (tasks run from the root).
+[activation.env]
+RUFF_CACHE_DIR = ".tmp/cache/ruff"
+COVERAGE_FILE = ".tmp/cache/coverage/.coverage"
+{%- endif %}
+
+
+# conda-forge openssl exports its empty Library\ssl\certs as SSL_CERT_DIR on Windows, so every
+# nested pixi call warns. Clearing it here applies after package activation; SSL_CERT_FILE stays.
+[target.win-64.activation.env]
+SSL_CERT_DIR = ""
+{%- if has_r %}
+# Windows R does not accept the inherited Unix C.UTF-8 locale.
+LC_ALL = "C"
+{%- endif %}

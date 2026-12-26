@@ -1,41 +1,15 @@
 # Description craft
 
-Load this before drafting or revising a skill's `description`. `SKILL.md`
-carries the invariants; this file carries the calibration and the forensics.
+Use when creating or changing a skill's routing description.
 
-## Lean assertive, not hedged
+## Draft the contract
 
-Skills fail by undertriggering far more often than overtriggering. Keep
-triggers concrete and lean slightly assertive rather than hedged — a
-description that never fires is worse than one that occasionally over-fires.
+State the tasks, contexts, or symptoms that should load the skill, followed by the near-miss exclusions needed to distinguish adjacent capabilities. Use terms a user or practitioner would recognize. Describe when to load the skill rather than summarizing its procedure.
 
-## Spend the character budget on distinct cues
+Keep wording concise; about 600 characters is a useful starting budget, subject to the runtime's actual limits. Cue counts and punctuation are not quality requirements. Preserve a consequential exclusion before adding another synonym. Neither undertriggering nor overtriggering is universally preferable: weigh the cost of missing the capability against unnecessary instructions and misrouting.
 
-The ~600-character budget and the four-to-five-cue target trade off against
-each other, so spend the budget on distinct cues:
+## Check scope and examples
 
-- Keep each cue separate (`bridge a collection, ingest a collection, sync a
-  collection`). Slash-joined phrases (`bridge/ingest/sync a collection`) read
-  as a single cue and lose credit.
-- Trim the near-miss exclusion list before dropping cues when space is tight.
-
-## Check domain coverage against the domain, not the caller
-
-A skill is usually authored while serving one live workflow, so that workflow's
-stages, rule names, and file layout are the nearest material to hand — and the
-result can pass every path-locality check while still answering only the
-questions one pipeline asks.
-
-- Name what a practitioner would expect the skill to cover, then confirm the
-  body covers it, using the backing article or source set as the yardstick
-  rather than the calling workflow.
-- Draw triggers from domain terms a stranger would type, never from a caller's
-  private rule, file, or stage names.
-- Declare a genuine single-workflow scope in the `description` and Scope, and
-  name the skill accordingly.
-
-Motivation: the 2026-08-04 `climate-projections` review found a domain-named
-skill whose triggers were one project's Snakemake rule names and whose
-reference documented that project's Snakefile, while downscaling, bias
-adjustment, and scenario framing — all already synthesized in its own backing
-article — were absent.
+- Compare the promise with the body and relevant sources. A domain-named skill should cover its declared domain; explicitly name a narrower workflow scope when that is intentional. Avoid a caller's private stage or file names unless those are the skill's actual public interface.
+- Inspect a few realistic requests that should trigger it, a paraphrase without the skill's name, and the closest request that belongs elsewhere. Check that the wording distinguishes them without depending on exact keyword matches.
+- If those examples reveal overlap, clarify the decision boundary before adding more cues. Use `skill-maintenance` for measured trigger tests when the routing risk warrants them. Example inspection alone is not behavioral evidence.

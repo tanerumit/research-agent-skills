@@ -1,0 +1,24 @@
+[
+  {
+    "id": "direct",
+    "query": "I have monthly precipitation totals for 1950-2020 at 40 stations and a monthly ENSO index. Build a seasonal forecast of next season's precipitation anomaly at each station: handle seasonality and autocorrelation, choose between an ARIMA-type and a state-space model, and set up walk-forward validation against a persistence benchmark. Give me the modelling plan and Python code for one station.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "A city utility gave me eight years of daily water demand, with clear weekly and annual cycles and a holiday effect. I need to predict demand for the next 14 days and show how many days ahead the predictions stay better than simply repeating last week's value. Lay out the modelling approach, how to evaluate it honestly without using future information, and Python code for the evaluation loop.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-hydro-indicators",
+    "query": "A regulated river has daily discharge for 1960-2020, with a dam commissioned in 1985. The basin authority must decide whether to re-operate the dam for fish spawning. Choose which flow-regime metrics, such as timing of the annual minimum, high-pulse counts and rise rates, best capture the alteration that matters for spawning, and explain how to interpret their pre- and post-dam values for the re-operation decision.",
+    "should_trigger": false,
+    "expected_skill": "hydro-indicators"
+  },
+  {
+    "id": "neighbour-hydrologic-modeling",
+    "query": "I calibrated a conceptual rainfall-runoff model on 1990-2015 daily discharge. The residuals between simulated and observed flow are strongly autocorrelated and grow with flow magnitude. Explain what this says about the model structure and calibration, and redesign the objective function and the evaluation periods so that the NSE and KGE I report for the validation period are meaningful.",
+    "should_trigger": false,
+    "expected_skill": "hydrologic-modeling"
+  }
+]

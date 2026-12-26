@@ -1,5 +1,7 @@
 # Bibliography
 
+The sources this skill's guidance was synthesised from. The other references no longer cite them inline; consult this list when a design choice needs a citation in a report.
+
 **@cleveland-mcgill-1984** Cleveland, W. S., & McGill, R. (1984). Graphical perception: Theory, experimentation, and application to the development of graphical methods. *Journal of the American Statistical Association*, 79(387), 531–554.
 DOI: [10.1080/01621459.1984.10478080](https://doi.org/10.1080/01621459.1984.10478080). ^cleveland-mcgill-1984
 
@@ -38,10 +40,18 @@ DOI: [10.1371/journal.pcbi.1003833](https://doi.org/10.1371/journal.pcbi.1003833
 **@wcag-2.2** W3C. (2023). *Web content accessibility guidelines (WCAG) 2.2* — SC 1.4.1 Use of color (Level A) and SC 1.4.11 Non-text contrast (Level AA).
 <https://www.w3.org/TR/WCAG22/>. ^wcag-2-2
 
-**@mgimond-statistical-maps** — Gimond, M. (2021). Statistical maps. In
-*Intro to GIS and spatial analysis*. https://mgimond.github.io/Spatial/statistical-maps.html
+**@mgimond-statistical-maps** — Gimond, M. (2021). Statistical maps. In *Intro to GIS and spatial analysis*. https://mgimond.github.io/Spatial/statistical-maps.html
 ^mgimond-statistical-maps
 
-**@gisgeography-classification** — GIS Geography. (2023). *Choropleth maps — A
-guide to data classification*. https://gisgeography.com/choropleth-maps-data-classification/
+**@gisgeography-classification** — GIS Geography. (2023). *Choropleth maps — A guide to data classification*. https://gisgeography.com/choropleth-maps-data-classification/
 ^gisgeography-classification
+
+**@brewer-2016** — Brewer, C. A. (2016). *Designing better maps: A guide for GIS users* (2nd ed.). Esri Press. https://www.esri.com/en-us/esri-press/browse/designing-better-maps-a-guide-for-gis-users-second-edition
+^brewer-2016
+
+**@imhof-2007** — Imhof, E. (2007). *Cartographic relief presentation* (H. J. Steward, Ed.). ESRI Press. (Original work published 1965).
+https://esripress.esri.com/display/index.cfm?fuseaction=display&websiteID=114
+^imhof-2007
+
+**@snyder-1987** — Snyder, J. P. (1987). *Map projections: A working manual* (U.S. Geological Survey Professional Paper 1395). United States Government Printing Office. https://doi.org/10.3133/pp1395
+^snyder-1987

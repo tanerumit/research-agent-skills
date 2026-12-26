@@ -48,7 +48,7 @@ function scopePills(entries) {
 
 **Sort by state rank, not badge text**, or "on" sorts before "on demand" and the column reads as meaningless. Pass a `sortValues` matrix with the rank in this column and `null` elsewhere — the sortable view falls back to plain text on `null` cells, so other columns keep sorting normally (`recipes-tables.md`). Reduce several scopes to one rank with `Math.min(...entries.map(e => RANK[e.mode] ?? 3))`.
 
-**Give every state a legend entry, including the two authors forget:** the `—` for "not in this scope" and the `?` for stale data (`review-checklist.md`).
+**Explain every state, including the two authors forget:** the `—` for "not in this scope" and the `?` for stale data (`review-checklist.md`).
 
 **When to use:** any column whose value depends on environment, profile, or config scope. **Don't use** when one scope is authoritative and the rest merely shadow it — that is a single-value column, and a stack of identical pills is noise.
 

@@ -1,6 +1,8 @@
 # Repository Setup Routines
 
-Load this file only when the pre-flight check determines that Case 1 or Case 2 applies.
+Load this file only when the pre-flight check or a readiness audit determines that Case 1, 2, or 3 applies and the user has said the work needs a remote.
+
+Read [Git defaults](git-config.yaml) alongside this reference for GitHub account, repository creation, and remote defaults.
 
 ## GitHub authentication pre-check
 Run `gh auth status` before any `gh` command. If multiple auth contexts exist, confirm the active context matches `github.username` from config before proceeding.
@@ -30,9 +32,14 @@ Rules:
   ```bash
   gh repo edit <repo-name> --add-topic <topic>
   ```
-- Then continue with **Branch workflow** as if starting from `main`.
+- Then continue with `branching.md`, starting from `main`.
 
 ## Case 2: local repository exists, no remote
+Run only after explicit user confirmation of the name, owner, and visibility. First check whether the repository already exists:
+```bash
+gh repo view <github.username>/<repo-name>
+```
+If it exists, stop and ask: link it (Case 3) or choose another name. Never push into an existing remote repository without confirming it is the intended one.
 ```bash
 gh repo create <repo-name> --private --source=. --remote=origin --push
 gh repo view <github.username>/<repo-name>
@@ -40,4 +47,16 @@ gh repo view <github.username>/<repo-name>
 Rules:
 - Use the current folder name as `<repo-name>` unless the user specifies another name.
 - Replace `--private` with `--public` only if `github.default_visibility` requires it.
-- After push, continue with **Branch workflow**.
+- After push, continue with `branching.md`.
+
+## Case 3: remote repository exists, not linked locally
+Run only after the user confirms it is the intended repository.
+```bash
+git remote add origin https://github.com/<owner>/<repo-name>.git
+git fetch origin
+git log --oneline -1 origin/<default-branch>
+```
+Rules:
+- If the remote is empty, push with `git push -u origin <trunk>`.
+- If the remote has history, compare it with local history before any push. When histories are unrelated or diverged, stop and report; do not force-push, merge unrelated histories, or reset without explicit owner direction.
+- When the histories share ancestry, set tracking with `git branch --set-upstream-to=origin/<trunk>` and push only if the owner asks.

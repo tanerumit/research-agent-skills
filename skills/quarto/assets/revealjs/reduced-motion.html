@@ -1,0 +1,31 @@
+<script>
+// Quarto may initialize Reveal after includes have been inserted.
+// DOMContentLoaded covers either include ordering; ready covers async initialization.
+(() => {
+  const install = () => {
+    const deck = window.Reveal;
+    if (!deck) {
+      console.error("Reduced-motion setup: Reveal is unavailable");
+      return;
+    }
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const original = deck.getConfig();
+    const normal = {
+      transition: original.transition,
+      backgroundTransition: original.backgroundTransition,
+      autoAnimate: original.autoAnimate
+    };
+    const apply = () => deck.configure(preference.matches
+      ? { transition: "none", backgroundTransition: "none", autoAnimate: false }
+      : normal);
+    preference.addEventListener("change", apply);
+    apply();
+  };
+  const start = () => {
+    if (window.Reveal && !Reveal.isReady()) Reveal.on("ready", install);
+    else install();
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+  else start();
+})();
+</script>

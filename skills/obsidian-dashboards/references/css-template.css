@@ -35,6 +35,13 @@
       multi-column wiring sections room without sprawling edge-to-edge.
       Tune the multiplier per dashboard if a narrower or wider read suits
       the content.
+
+      Width is `max-width` plus auto margins with no explicit `width`, and any
+      width you do set must resolve against the note PANE (`100%`), never the
+      window (`100vw`). Sidebars are part of the window but not the pane, so a
+      `100vw` width can come out wider than its own container — the auto
+      margins then have nothing to split and the column sits flush left with
+      the overflow running off the right.
    ========================================================================== */
 
 .markdown-preview-view.dashboard .markdown-preview-sizer,
@@ -751,12 +758,20 @@ body.table-max  .dashboard .HyperMD-table-row {
    ========================================================================== */
 
 @media (max-width: 760px) {
-  /* Pin the reading column to the viewport so nothing spills sideways. */
+  /* Pin the reading column to the PANE so nothing spills sideways — `100%`,
+     not `100vw` (see § 1): a pinned sidebar still makes the pane narrower
+     than the window at this breakpoint. */
   .markdown-preview-view.dashboard .markdown-preview-sizer,
-  .markdown-source-view.dashboard .cm-sizer,
+  .markdown-source-view.dashboard .cm-sizer {
+    width: calc(100% - 28px) !important;
+    max-width: calc(100% - 28px) !important;
+  }
+
+  /* Already inside the centred `.cm-sizer` — full width of it, rather than
+     subtracting the gutter a second time. */
   .markdown-source-view.dashboard .cm-contentContainer {
-    width: calc(100vw - 28px) !important;
-    max-width: calc(100vw - 28px) !important;
+    width: 100% !important;
+    max-width: 100% !important;
   }
 
   /* Drop the secondary numeric cell(s) and collapse the bar grid to

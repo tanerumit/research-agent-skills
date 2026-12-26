@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Console preset workbench</title>
+<style>
+:root{color-scheme:dark;--bg:#14202b;--panel:#1d2d39;--fg:#eaf0f2;--muted:#a9bbc4;--accent:#78d6df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px 'Segoe UI',sans-serif}
+main{max-width:1380px;margin:auto;padding:28px}h1{margin:0;font-size:28px}header p{color:var(--muted)}
+.workspace{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;margin-top:24px}
+form,section{background:var(--panel);border:1px solid #405563;border-radius:8px;min-width:0}
+form{padding:18px;display:grid;gap:16px;align-content:start}label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+select,input[type=number],button{font:inherit;color:var(--fg);background:#14202b;border:1px solid #617480;border-radius:4px;padding:8px}
+.check{display:flex;align-items:center;color:var(--fg)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.top{padding:16px;display:flex;justify-content:space-between;gap:10px;align-items:center}h2{font-size:16px;margin:0}
+#caption{font-size:12px;color:var(--muted);margin-top:5px}button{cursor:pointer}
+.terminal{padding:22px;background:#0c151d;overflow:auto;min-height:440px;border-radius:0 0 8px 8px}
+pre{margin:0;font:400 14px/1.5 'Cascadia Mono',Consolas,monospace;font-variant-ligatures:none;font-variant-numeric:tabular-nums;white-space:pre;width:max-content;min-width:100%}
+.dim{color:#adb3bd}.blue{color:#82b4ff}.cyan{color:#78d6df}.green{color:#92d5aa}.yellow{color:#f1c779}.red{color:#ff9d9d}.bold{font-weight:700}
+#notice{min-height:20px;color:var(--muted);font-size:13px}footer{color:var(--muted);font-size:13px;margin-top:18px}
+@media(max-width:740px){main{padding:16px}.workspace{grid-template-columns:1fr}form{grid-template-columns:1fr 1fr}.terminal{padding:14px}}
+</style>
+<main>
+<header><h1>Console preset workbench</h1><p>Plain accepted · fabricated command data · no pipeline execution</p></header>
+<div class="workspace">
+<form id="controls" aria-label="Preview controls">
+<label>Preset<select id="preset"><option value="plain">Plain — default</option><option value="bar">Bar — stronger phases</option></select></label>
+<label>Command<select id="command"><option value="pipeline">Multi-phase build</option><option value="action">Sync action</option><option value="status">Status report</option><option value="tests">Nested test results</option></select></label>
+<label>State<select id="state"><option value="changed">Changed / healthy</option><option value="noop">No-op / empty</option><option value="warning">Warning</option><option value="failure">Failure</option><option value="long">Long identifiers</option></select></label>
+<label>Mode<select id="mode"><option>default</option><option>verbose</option><option>quiet</option><option>json</option></select></label>
+<label>Terminal columns<input id="width" type="number" min="20" max="160" value="80"></label>
+<label class="check"><input id="nocolor" type="checkbox">No color</label>
+<label class="check"><input id="ascii" type="checkbox">ASCII fallback</label>
+<button type="button" id="reset">Reset controls</button>
+</form>
+<section aria-label="Rendered terminal"><div class="top"><div><h2>Rendered output</h2><div id="caption" aria-live="polite"></div></div><button type="button" id="copy">Copy output</button></div><div class="terminal"><pre id="output" aria-label="Terminal output"></pre></div></section>
+</div><p id="notice" role="status"></p>
+<footer>Switch commands to check family resemblance. Phase presets intentionally look identical on commands without phases. Content cap: 92 columns.</footer>
+</main>
+<script>
+'use strict';
+const ids=['preset','command','state','mode','width','nocolor','ascii'];
+const ui=Object.fromEntries(ids.map(id=>[id,document.getElementById(id)]));
+const output=document.getElementById('output');
+let copyOutput='';
+const escapeHtml=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const fallback={'✓':'[ok]','○':'[--]','↑':'[up]','⚠':'[!!]','✗':'[XX]','▸':'>','▌':'#','─':'-','→':'->','·':'|'};
+function render(){
+ const p=Object.fromEntries(ids.map(id=>[id,ui[id].type==='checkbox'?ui[id].checked:ui[id].value]));
+ const width=Math.min(92,Math.max(20,Math.min(160,Number(p.width)||80)));
+ const tests=p.command==='tests',status=p.command==='status'||tests,problem=['warning','failure'].includes(p.state),empty=p.state==='noop';
+ const rows=empty?[]:[
+  {name:'configuration',role:'category',state:'ok',change:'=',summary:'loaded',path:'config/project.yml'},
+  {name:p.state==='long'?'regional-downscaled-precipitation-ensemble-2050-2080':'climate inputs',state:'ok',change:'+',summary:'3 files ready',path:'data/climate/regional/precipitation/ensemble-2050-2080.nc'},
+  {name:'catchment model',state:problem?(p.state==='failure'?'fail':'warn'):'ok',change:problem?(p.state==='failure'?'x':'!'):'~',summary:problem?(p.state==='failure'?'input file missing':'cached input used'):'parameters updated',path:'models/catchment/input.yml'}
+ ];
+ if(tests)rows.forEach((r,i)=>{r.role='identity';r.name=['configuration_loads',p.state==='long'?'regional_precipitation_ensemble_preserves_complete_identifiers':'inputs_available','model_builds'][i];});
+ const failures=rows.filter(r=>r.state==='fail').length,warnings=rows.filter(r=>r.state==='warn').length;
+ const changed=rows.filter(r=>['+','~'].includes(r.change)).length;
+ const verdict=failures?'Failed':warnings?'Completed with warnings':empty?(status?'No checks found':'Up to date'):'Complete';
+ const convert=s=>p.ascii?[...String(s)].map(c=>fallback[c]||c).join(''):String(s);
+ const styled=(s,cls='')=>{
+  const value=convert(s);
+  if(cls==='item'||cls==='category-item'){
+   const labelClass=cls==='category-item'?'dim':'blue';
+   const m=value.match(/^(\[ok\]|\[!!\]|\[XX\]|✓|⚠|✗|▸|>|[+~=!x-]) /);
+   if(m){const colors={'+':'green','~':'cyan','=':'dim','!':'yellow','x':'red','-':'yellow'};
+    return styled(m[1],colors[m[1]]||(/[✗]|XX/.test(m[1])?'red':/[⚠!]/.test(m[1])?'yellow':/[▸>]/.test(m[1])?'cyan':'green'))+' '+styled(value.slice(m[0].length),labelClass);}
+   return styled(value,labelClass);
+  }
+  if(cls==='verdict')return value.split(/(\s+)/).map(w=>styled(w,verdict.split(' ').includes(w)?'bold':'' )).join('');
+  if(!cls){const m=value.match(/^(\[ok\]|\[!!\]|\[XX\]|✓|⚠|✗|▸|>) /);if(m)return styled(m[1],/[✗]|XX/.test(m[1])?'red':/[⚠!]/.test(m[1])?'yellow':/[▸>]/.test(m[1])?'cyan':'green')+' '+escapeHtml(value.slice(m[0].length));}
+  return `<span class="${p.nocolor?cls.split(' ').filter(c=>c==='bold').join(' '):cls}">${escapeHtml(value)}</span>`;
+ };
+ const lines=[],rawLines=[];
+ function line(text='',cls='',indent=0){
+  rawLines.push(' '.repeat(indent)+convert(text));
+  const value=convert(text),prefix=value.match(/^(?:\[[^\]]+\]|[✓○↑⚠✗▸>+~=!x-]|(?:→|->) (?:fix|next):) /)?.[0]||'';
+  const continuation=prefix?Math.min(indent+prefix.length,width-8):indent;
+  let budget=Math.max(1,width-indent),current='',first=true;
+  const words=value.split(/\s+/);
+  function emit(s){lines.push(' '.repeat(first?indent:continuation)+styled(s,cls));first=false;budget=Math.max(1,width-continuation);}
+  if(!value){lines.push('');return;}
+  for(let word of words){
+   if(current&&(current+' '+word).length>budget){emit(current);current='';}
+   while(word.length>budget){if(current){emit(current);current='';}const chunk=word.slice(0,budget);word=word.slice(budget);emit(chunk);}
+   if(word)current+=(current?' ':'')+word;
+  }
+  if(current)emit(current);
+ }
+ function field(key,value,indent){
+  const start=indent+key.length+2;
+  if(width-start<12){line(key+':','dim',indent);line(value,'dim',indent);return;}
+  const first=lines.length,rawFirst=rawLines.length;line(value,'dim',start);
+  lines[first]=' '.repeat(indent)+styled(key,'dim')+'  '+lines[first].slice(start);
+  rawLines[rawFirst]=' '.repeat(indent)+convert(key)+'  '+convert(value);
+ }
+ function gap(){if(lines.length&&lines.at(-1)!==''){lines.push('');rawLines.push('');}}
+ function heading(s){gap();line(s,'bold');}
+ function rule(){lines.push(styled('─'.repeat(width),'dim'));rawLines.push(convert('─'.repeat(width)));}
+ function phase(s){gap();if(p.preset==='plain'){rule();line(s,'bold');}else{lines.push(styled('▌','cyan')+' '+styled(s.toUpperCase(),'bold'));rawLines.push(convert('▌ ')+s.toUpperCase());}gap();}
+ function hint(){line('→ fix: demo inputs restore','blue',4);}
+ function receipt(){
+  if(status){gap();rule();line(`${rows.length-failures-warnings} ok · ${warnings} warn · ${failures} fail · ${verdict}`,'verdict');}
+  else{heading('Done');line(`${verdict}${empty?'':` · ${changed} changed`}`,'verdict',2);}
+ }
+ function rowBlock(items){
+  const marks={ok:'✓',warn:'⚠',fail:'✗'},colors={ok:'green',warn:'yellow',fail:'red'};
+  const mark=r=>status?marks[r.state]:r.change;
+  const markerWidth=Math.max(1,...items.map(r=>convert(mark(r)).length));
+  const nameWidth=Math.max(0,...items.map(r=>r.name.length));
+  const stacked=items.some(r=>2+markerWidth+1+nameWidth+2+r.summary.length>width);
+  for(const r of items){
+   const color=status?colors[r.state]:({'+':'green','~':'cyan','=':'dim','!':'yellow','x':'red'}[r.change]);
+   const prefix='  '+convert(mark(r)).padEnd(markerWidth)+' ';
+   if(!stacked){
+    rawLines.push(prefix+r.name.padEnd(nameWidth)+'  '+r.summary);
+    lines.push('  '+styled(convert(mark(r)).padEnd(markerWidth),color)+' '+styled(r.name.padEnd(nameWidth),r.role==='category'?'dim':'blue')+'  '+styled(r.summary,'dim'));
+   }else{line(convert(mark(r))+' '+r.name,r.role==='category'?'category-item':'item',2);field('state',r.summary,6);}
+   if(p.mode==='verbose')field('source',r.path,6);
+  }
+ }
+ if(p.mode==='json'){
+  output.textContent=JSON.stringify({command:p.command,result:verdict,rows},null,2);
+  copyOutput=output.textContent+'\n';
+ }else{
+  if(p.mode==='quiet'){if(problem){line(rows.at(-1).summary,failures?'red':'yellow',2);hint();}else if(status){line(verdict);}}
+  else if(empty){line(verdict,'bold');}
+  else{
+   line(tests?'Demo Tests':status?'Demo Status':p.command==='pipeline'?'Demo Build':'Demo Sync','bold');
+   if(tests)line('local profile','dim',2);
+   if(problem){heading('Needs Attention');line(rows.at(-1).summary,failures?'red':'yellow',2);hint();}
+   if(tests){
+    phase('Unit Tests');heading('Hydrology');line('▸ catchment','item',2);
+    const selected=rows.filter(r=>p.mode==='verbose'||r.state!=='ok');
+    if(!selected.length)line('All '+rows.length+' tests passed','',4);
+    for(const r of selected){
+     const marker={ok:'✓',warn:'⚠',fail:'✗'}[r.state];
+     line(marker+' '+r.name,'item',4);
+     line(marker+' input_available','item',6);
+     field('observed',r.summary,8);
+    }
+   }
+   else if(p.command==='pipeline'){phase('Prepare');heading('Inputs');rowBlock(rows.slice(0,2).filter(r=>p.mode==='verbose'||r.change!=='='));phase('Build');heading('Models');rowBlock(rows.slice(2));}
+   else{heading(status?'Checks':'Changes');rowBlock(rows.filter(r=>status||p.mode==='verbose'||r.change!=='='));}
+   receipt();
+  }
+  output.innerHTML=lines.length?lines.join('\n')+'\n':'';
+  copyOutput=rawLines.length?rawLines.join('\n')+'\n':'';
+ }
+ document.getElementById('caption').textContent=`${p.preset} · ${p.command} · ${p.mode} · ${width} content columns`;
+ document.getElementById('notice').textContent='';
+}
+document.getElementById('controls').addEventListener('input',render);
+document.getElementById('controls').addEventListener('change',render);
+document.getElementById('controls').addEventListener('submit',e=>e.preventDefault());
+document.getElementById('reset').addEventListener('click',()=>{document.getElementById('controls').reset();render();});
+document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(copyOutput);document.getElementById('notice').textContent='Copied logical lines; wrapped tokens preserved.';}catch{document.getElementById('notice').textContent='Clipboard unavailable. Select the terminal text to copy; visually wrapped tokens may need joining.';}});
+render();
+</script>
+</html>

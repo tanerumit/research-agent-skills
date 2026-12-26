@@ -6,7 +6,7 @@ standard library plus Git. It reads the worktree and task-lane keys from
 ``.git-workflow.yml``. ``worktree_policy`` selects the isolation floor:
 
 - ``concurrent`` (default): worktree creation remains context-driven.
-- ``always``: the primary checkout is integration-only for modifying sessions.
+- ``always``: modifying sessions are isolated, except configured primary maintenance.
 
 ``worktree_seed``, a list of repo-relative paths COPIED into each new worktree.
 Untracked-but-required trees do not follow ``git worktree add``, and a suite
@@ -28,7 +28,10 @@ Repositories with expensive environments may instead keep detached reusable
 sessions. Both registry modes use ``task-*``: advisory mode selects configured
 capacity cooperatively, while atomic mode selects it atomically and governs a
 fresh task session through scope, readiness, exclusive integration, and
-cleanup. Atomic claims never expire by age. ``slot-*`` remains compatibility
+cleanup. New advisory allocations and atomic claims never expire by age.
+``session-check`` diagnoses current advisory identity and local-trunk drift
+without writes; ``task-adopt --confirm`` records an existing branch explicitly.
+``slot-*`` remains compatibility
 and administrative syntax.
 ``sync`` reapplies both lists to a worktree that already exists.
 ``guard-hook`` additionally blocks native edit tools in an always-isolated
@@ -42,19 +45,17 @@ adds a bounded worktree roster at session start.
 """
 from __future__ import annotations
 
-import argparse
-import datetime as _dt
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 import secrets
-import shutil
-import socket
 import subprocess
 import sys
-import time
-from typing import Any, Sequence
+from typing import TYPE_CHECKING, Any, Sequence
+
+if TYPE_CHECKING:
+    import argparse
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -70,22 +71,12 @@ from task_lane_registry import (  # noqa: E402
     write_json_atomic,
 )
 
-# One preset table, two resolvers. This module powers the launcher and both
-# guard hooks, so a private copy of the defaults would let the validator report
-# a posture the guards do not actually enforce.
-from versioning_policy import (  # noqa: E402
-    DEFAULT_MODE,
-    PRESETS,
-    canonical_mode,
-)
-
-
 # "lane" is the standing-lane namespace (references/standing-lanes.md), not a
 # change type: `--type lane --task <territory> --base <trunk>`. It is here so the
 # documented namespace can be created by the documented tool.
 TASK_BRANCH_TYPES = ("fix", "feat", "refactor", "docs", "test", "chore")
 ALLOWED_BRANCH_TYPES = (*TASK_BRANCH_TYPES, "lane")
-ALLOWED_POLICIES = ("concurrent", "always")
+ALLOWED_POLICIES = ("concurrent", "always", "none")
 ALLOWED_SLOT_REGISTRIES = ("advisory", "atomic")
 ALLOWED_INTEGRATION_MODES = ("approval", "hybrid", "self")
 ATOMIC_CLAIM_ENV = "GIT_TASK_CLAIM"
@@ -131,9 +122,27 @@ NON_PATH_KEYS = {
     "explanation",
 }
 TASK_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+#: `git` where a shell starts a command (a new line, a separator, an opening
+#: bracket, a compound-command keyword), with any global options before the verb.
+#: An option that takes a separate value is spelled out, so that a value such as
+#: a folder named `branch` is never read as the verb.
+_GIT_VALUE = r"(?:\"[^\"]*\"|'[^']*'|[^\s\"'])+"
+_GIT_VALUE_OPTION = r"(?:-C|--git-dir|--work-tree|--namespace)\s+"
+_GIT_COMMAND = (
+    r"(?i)(?:^|[;&|({\n]|\b(?:then|do|else)[ \t])[ \t]*git(?:\.exe)?"
+    rf"(?:\s+(?:{_GIT_VALUE_OPTION}{_GIT_VALUE}|(?!{_GIT_VALUE_OPTION})-{_GIT_VALUE}))*\s+"
+)
+#: Forms of `branch` and `worktree` that only list. A plain name after `branch`
+#: or `branch -v` creates a branch, so only a listing option may take one.
+_READ_ONLY_GIT = (
+    r"(?:worktree\s+list(?:\s+(?:--porcelain|--verbose|-[vz]))*"
+    r"|branch(?:\s+(?:--show-current|--all|--remotes|--verbose|-[arv]+"
+    rf"|--(?:list|(?:no-)?(?:contains|merged))(?:\s+(?!-){_GIT_VALUE})*))*)"
+    rf"(?:\s*\d?>\s*(?:&\d|{_GIT_VALUE}))*[ \t]*(?:$|[;&|)}}\r\n])"
+)
 TOPOLOGY_GIT_RE = re.compile(
-    r"(?i)(?:^|[;&|]\s*)git(?:\s+-C\s+(?:\"[^\"]+\"|'[^']+'|\S+))*\s+"
-    r"(switch|checkout|merge|rebase|worktree|reset|branch|cherry-pick|revert|clean|push|tag)\b"
+    _GIT_COMMAND + rf"(?!{_READ_ONLY_GIT})"
+    r"(switch|checkout|merge|rebase|worktree|reset|branch|cherry-pick|revert|clean|push|tag)(?![\w-])"
 )
 #: The branch-pinning subset of :data:`TOPOLOGY_GIT_RE`. A persistent session
 #: worktree holds ONE branch for the life of its task, and occupancy is derived
@@ -145,8 +154,8 @@ TOPOLOGY_GIT_RE = re.compile(
 #: `branching.md` treats rebasing an unpushed single-owner branch onto the trunk
 #: as standard synchronization an advisory session may legitimately run in place.
 BRANCH_PINNING_GIT_RE = re.compile(
-    r"(?i)(?:^|[;&|]\s*)git(?:\s+-C\s+(?:\"[^\"]+\"|'[^']+'|\S+))*\s+"
-    r"(switch|checkout|branch|worktree)\b"
+    _GIT_COMMAND + rf"(?!{_READ_ONLY_GIT})"
+    r"(switch|checkout|branch|worktree)(?![\w-])"
 )
 
 #: Reads the `-C` chain back out of one matched invocation. TOPOLOGY_GIT_RE
@@ -162,12 +171,10 @@ TOPOLOGY_DASH_C_RE = re.compile(r"-C\s+(\"[^\"]+\"|'[^']+'|\S+)")
 #: with the slot it describes.
 SESSION_CLAIM_NAME = "session-claim"
 
-#: How long a claim is honoured. A claim is ADVISORY -- nothing verifies the
-#: recorded process is alive, because the only portable way to ask is a process
-#: probe, and on Windows `os.kill` terminates rather than tests. So the claim
-#: expires on age instead, and the error names the file to delete when a session
-#: died without parking. Long enough to cover an unattended run; short enough
-#: that a crashed session does not strand a slot for a working day.
+#: Lifetime of legacy advisory hints only. Persistent allocations retain branch
+#: identity until explicit parking or release; they never expire by age. Legacy
+#: records use age because portable process-liveness probes are unavailable
+#: (on Windows `os.kill` terminates rather than tests).
 SESSION_CLAIM_TTL_SECONDS = 12 * 60 * 60
 MAX_BANNER_WORKTREES = 12
 
@@ -205,10 +212,15 @@ def run_git(
     result = subprocess.run(
         ["git", *args],
         cwd=cwd,
+        env={**os.environ, "GIT_WORKFLOW_MANAGED": "1", "GIT_OPTIONAL_LOCKS": "0"},
         check=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        # Git writes UTF-8 whatever the locale; undecodable bytes in a path or a
+        # diff must neither raise nor change.
+        encoding="utf-8",
+        errors="surrogateescape",
     )
     if check and result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip() or "unknown Git error"
@@ -223,6 +235,8 @@ def repository_root(cwd: Path) -> Path:
 
 def read_mode(repo_root: Path) -> str:
     """Return the repository's canonical configured mode name."""
+    from versioning_policy import DEFAULT_MODE, PRESETS, canonical_mode
+
     declared = read_top_level_scalar(repo_root, "mode", DEFAULT_MODE)
     mode = canonical_mode(declared)
     if mode is None:
@@ -239,6 +253,8 @@ def read_preset(repo_root: Path) -> dict[str, object]:
     Every toggle default comes from here rather than a literal, so widening a
     preset changes the launcher, the guards, and the validator together.
     """
+    from versioning_policy import PRESETS
+
     return PRESETS[read_mode(repo_root)]
 
 
@@ -288,6 +304,31 @@ def read_trunk(repo_root: Path) -> str:
     return read_top_level_scalar(repo_root, "trunk", "").strip()
 
 
+def _known_trunk(repo_root: Path) -> str:
+    """``trunk:`` from ``.git-workflow.yml``, else the branch ``origin/HEAD`` names, else ``""``."""
+    configured = read_trunk(repo_root)
+    if configured:
+        return configured
+    resolved = run_git(
+        ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        cwd=repo_root,
+        check=False,
+    )
+    ref = resolved.stdout.strip() if resolved.returncode == 0 else ""
+    # `origin/main` -> `main`; a branch containing `/` keeps its own slashes.
+    _, separator, branch = ref.partition("/")
+    return branch if separator and branch else ref
+
+
+def resolve_trunk_name(repo_root: Path) -> str:
+    """The trunk name for repository tooling: ``trunk:``, then ``origin/HEAD``, then ``main``.
+
+    Unlike :func:`resolve_trunk_base`, this never refuses; tooling that only
+    needs to recognise the trunk (hooks, state checks, hints) defaults to ``main``.
+    """
+    return _known_trunk(repo_root) or "main"
+
+
 def resolve_trunk_base(primary: Path, base: str | None) -> str:
     """Resolve what a new task lane branches from, never guessing ``main``.
 
@@ -303,19 +344,9 @@ def resolve_trunk_base(primary: Path, base: str | None) -> str:
     """
     if base is not None:
         return base
-    configured = read_trunk(primary)
-    if configured:
-        return configured
-    resolved = run_git(
-        ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-        cwd=primary,
-        check=False,
-    )
-    if resolved.returncode == 0 and resolved.stdout.strip():
-        ref = resolved.stdout.strip()
-        # `origin/main` -> `main`; a branch containing `/` keeps its own slashes.
-        _, separator, branch = ref.partition("/")
-        return branch if separator and branch else ref
+    known = _known_trunk(primary)
+    if known:
+        return known
     raise WorkflowError(
         "cannot resolve the trunk to branch from: set `trunk: <branch>` in "
         f"{primary / '.git-workflow.yml'}, or pass --base explicitly"
@@ -338,6 +369,13 @@ def read_session_slots(repo_root: Path) -> list[str]:
     return slots
 
 
+def list_entry(text: str) -> str:
+    """Read one entry as YAML does: `#` after a space is a comment, outer quotes go."""
+    text = text.strip()
+    quoted = re.fullmatch(r"""(["'])((?:(?!\1).)*)\1(?:\s+#.*)?""", text)
+    return quoted.group(2) if quoted else re.split(r"(?:^|\s+)#", text, maxsplit=1)[0]
+
+
 def read_raw_list(repo_root: Path, key: str) -> list[str]:
     """Entries under a top-level sequence ``key``, with no path validation.
 
@@ -358,15 +396,15 @@ def read_raw_list(repo_root: Path, key: str) -> list[str]:
     entries: list[str] = []
     in_block = False
     for raw_line in config_path.read_text(encoding="utf-8").splitlines():
-        content = raw_line.split("#", 1)[0].rstrip()
-        if not content:
+        content = raw_line.rstrip()
+        if not content or content.lstrip().startswith("#"):
             continue
         if in_block:
             stripped = content.strip()
             # A block item is indented and starts with "- "; anything else at
             # column 0 ends the sequence.
             if content[0].isspace() and stripped.startswith("-"):
-                item = stripped[1:].strip().strip("'\"")
+                item = list_entry(stripped[1:])
                 if item:
                     entries.append(item)
                 continue
@@ -378,17 +416,17 @@ def read_raw_list(repo_root: Path, key: str) -> list[str]:
         found, value = (part.strip() for part in content.split(":", 1))
         if found != key:
             continue
+        flow = re.fullmatch(r"\[(.*?)\](?:\s+#.*)?", value)
+        if flow:
+            entries.extend(
+                list_entry(item) for item in flow.group(1).split(",") if item.strip()
+            )
+            continue
+        value = list_entry(value)
         if not value:
             in_block = True
             continue
-        if value.startswith("[") and value.endswith("]"):
-            entries.extend(
-                item.strip().strip("'\"")
-                for item in value[1:-1].split(",")
-                if item.strip()
-            )
-            continue
-        entries.append(value.strip("'\""))
+        entries.append(value)
 
     return entries
 
@@ -503,12 +541,39 @@ def seed_worktree(repo_root: Path, target: Path, seeds: Sequence[str]) -> list[s
     return copied
 
 
+def _clear_readonly_and_retry(function, path, _exc) -> None:
+    """Retry a failed removal after clearing the read-only bit.
+
+    On Windows a read-only file cannot be unlinked, and seeds may hold
+    deliberately read-only snapshots; the failure is otherwise re-raised.
+    """
+    import stat
+
+    os.chmod(path, stat.S_IWRITE)
+    function(path)
+
+
+def _remove_seed(path: Path) -> None:
+    """Delete a seed file, link, or tree, including read-only entries."""
+    import shutil
+
+    if path.is_symlink() or path.is_file():
+        try:
+            path.unlink()
+        except PermissionError:
+            _clear_readonly_and_retry(os.unlink, path, None)
+    elif sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear_readonly_and_retry)
+    else:
+        shutil.rmtree(path, onerror=_clear_readonly_and_retry)
+
+
 def copy_seed(source: Path, destination: Path) -> None:
     """Replace ``destination`` with a fresh copy of ``source``."""
-    if destination.is_symlink() or destination.is_file():
-        destination.unlink()
-    elif destination.is_dir():
-        shutil.rmtree(destination)
+    import shutil
+
+    if destination.is_symlink() or destination.exists():
+        _remove_seed(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     if source.is_dir():
         shutil.copytree(source, destination, symlinks=False)
@@ -612,6 +677,8 @@ def create_link(source: Path, destination: Path) -> str:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            encoding="oem",  # the code page that cmd prints in
+            errors="replace",
         )
         if result.returncode != 0:
             raise WorkflowError(
@@ -648,7 +715,12 @@ def link_worktree(repo_root: Path, target: Path, links: Sequence[str]) -> list[s
         destination = target / link
         # A broken link is absent to exists() yet still occupies the path.
         if destination.exists() or destination.is_symlink():
-            continue
+            if destination.resolve() == source.resolve():
+                continue
+            raise WorkflowError(
+                f"worktree_link conflict at {destination}; expected a link to {source}. "
+                "Preserve local content and migrate tracked configuration before sync."
+            )
         destination.parent.mkdir(parents=True, exist_ok=True)
         kind = create_link(source, destination)
         warn_if_not_ignored(target, link)
@@ -824,7 +896,227 @@ def is_canonical_linked_worktree(repo_root: Path) -> bool:
     )
 
 
-def worktree_contract_violation(repo_root: Path, policy: str) -> str | None:
+def read_primary_maintenance_paths(
+    repo_root: Path, key: str = "primary_maintenance_paths",
+) -> tuple[str, ...]:
+    """Read the opt-in scope with the same validation as the config checker."""
+    config = repo_root / ".git-workflow.yml"
+    if not config.exists():
+        return ()
+    entries: list[str] = []
+    active = False
+    found = False
+    for raw in config.read_text(encoding="utf-8").splitlines():
+        # Only whitespace-prefixed comments are accepted; embedded # must
+        # never silently shorten a permission to a broader directory.
+        line = re.split(r"\s+#", raw, maxsplit=1)[0].rstrip()
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line.startswith(f"{key}:"):
+            if found:
+                raise WorkflowError(f"duplicate {key}")
+            found = True
+            value = line.split(":", 1)[1].strip()
+            active = not value
+            if value:
+                if not (value.startswith("[") and value.endswith("]")):
+                    raise WorkflowError(f"{key} must be a list")
+                entries.extend(value[1:-1].split(",") if value[1:-1].strip() else [])
+        elif active and line[0].isspace():
+            if not line.strip().startswith("- "):
+                raise WorkflowError(f"invalid {key} list item")
+            entries.append(line.strip()[2:])
+        else:
+            active = False
+    result = []
+    for entry in entries:
+        item = entry.strip()
+        if len(item) >= 2 and item[0] == item[-1] and item[0] in "\"'":
+            item = item[1:-1]
+        result.append(item)
+    if not result:
+        return ()
+    from versioning_policy import maintenance_paths
+
+    return maintenance_paths(result)
+
+
+def central_board(primary: Path):
+    """Load the optional sibling board capability only for explicitly adopted boards."""
+    common = Path(run_git(["rev-parse", "--path-format=absolute", "--git-common-dir"],
+                          cwd=primary).stdout.strip())
+    # Detect adoption before importing the optional todo-board package.
+    task_paths = ("dev/tasks", "99-system/dev/tasks", "99-system/tasks")
+    board_metadata = [f"{tasks}/.board.yml" for tasks in task_paths]
+    if not (any((primary / path).exists() for path in board_metadata)
+              or any((primary / path).is_symlink() for path in task_paths)
+              or (primary / "dev/reference/private/board-owner.json").exists()
+              or (primary / "dev/reference/private/board-owner.json").is_symlink()
+              or (common / "todoboard").exists()
+              or run_git(["ls-tree", "--name-only", "HEAD", "--",
+                          *board_metadata],
+                         cwd=primary).stdout.strip()):
+        return None
+    bundle = Path(__file__).resolve().parents[2] / "todo-board"
+    if not (bundle / "todoboard/projection.py").is_file():
+        raise WorkflowError("Adopted central board requires the sibling todo-board capability")
+    if str(bundle) not in sys.path:
+        sys.path.insert(0, str(bundle))
+    try:
+        from todoboard import projection
+    except ImportError as exc:
+        raise WorkflowError(
+            f"Adopted central board needs Python module {exc.name!r}, missing from "
+            f"{sys.executable}; rerun with the repository's project environment"
+        ) from exc
+    return projection
+
+
+def check_board_provisioning(contract, primary: Path, seeds: list[str], links: list[str]) -> None:
+    """Canonical paths are provisioned only by the board's verified projection."""
+    from todoboard.paths import dev_directory
+
+    board_files = contract.storage.board_files(dev_directory(primary).relative_to(primary).as_posix())
+    for path in [*seeds, *links]:
+        name = path.replace("\\", "/").strip("/")
+        if any(name == item or name.startswith(item + "/") or item.startswith(name + "/")
+               for item in board_files):
+            raise WorkflowError(f"Remove {path!r} from worktree seed/link rules; board projection owns it")
+
+
+def check_board_task(primary: Path, task: str) -> None:
+    contract = central_board(primary)
+    if contract is None or not re.match(r"^t\d", task):
+        return
+    from todoboard import records
+    from todoboard.paths import dev_directory
+
+    with contract.storage.locked(primary) as owner:
+        item = next((item for item in records.load(dev_directory(owner) / "tasks") if item.item_id == task), None)
+        if item is None or item.status == "closed":
+            raise WorkflowError("Task start requires an open canonical task identity")
+        contract.storage.require_committed(owner, item.path)
+
+
+def merge_with_board_guard(primary: Path, source: str, *, maintenance_record: Path | None = None,
+                          verify: str = ""):
+    """Serialize landing with board writes and check the actual candidate tree."""
+    contract = central_board(primary)
+    if maintenance_record is not None:
+        from maintenance_landing import validate
+        config = (primary / ".git-workflow.yml").read_text(encoding="utf-8")
+        if not re.search(r"(?m)^maintenance_landing:\s*bounded\s*(?:#.*)?$", config):
+            raise WorkflowError("Bounded maintenance landing is not enabled by repository policy")
+        source_sha, target_sha = head_sha(primary, source), head_sha(primary)
+        base = run_git(["merge-base", target_sha, source_sha], cwd=primary).stdout.strip()
+        paths = run_git(["diff", "--name-only", "--no-renames", base, source_sha], cwd=primary).stdout.splitlines()
+        validate(maintenance_record, source=source_sha, target=target_sha, paths=paths, verify=verify)
+    arguments = ["-c", "merge.autoStash=false", "merge", "--no-ff", "--no-edit", source]
+    if contract is None:
+        return run_git(arguments, cwd=primary, check=False)
+    with contract.storage.locked(primary):
+        if contract.storage.git(primary, "diff", "--cached", "--name-only"):
+            raise WorkflowError("Primary index has staged changes; preserve them before guarded landing")
+        source_sha = head_sha(primary, source)
+        trunk_sha = head_sha(primary)
+        if maintenance_record is not None:
+            validate(maintenance_record, source=source_sha, target=trunk_sha, paths=paths, verify=verify)
+        candidate = run_git(["merge-tree", "--write-tree", trunk_sha, source_sha], cwd=primary)
+        candidate_tree = candidate.stdout.splitlines()[0]
+        contract.check_landing(primary, source_sha, candidate_tree)
+        if head_sha(primary) != trunk_sha or head_sha(primary, source) != source_sha:
+            raise WorkflowError("Landing identities changed while checking the board")
+        arguments[-1] = source_sha
+        return run_git(arguments, cwd=primary, check=False)
+
+
+def primary_spelling(repo_root: Path, target: Path) -> Path:
+    """Read a write through a session worktree's link as the primary write it is.
+
+    Session worktrees may link a maintenance directory (``dev/tasks``) to the
+    primary's. Such a target counts as its primary spelling only when it sits
+    in a canonical linked worktree of this primary at the same relative path
+    as its resolved destination. Any other link keeps its lexical location and
+    therefore still fails the scope check.
+    """
+    resolved = target.resolve()
+    if target.is_relative_to(repo_root) or not resolved.is_relative_to(repo_root):
+        return target
+    relative = resolved.relative_to(repo_root)
+    depth = len(target.parts) - len(relative.parts)
+    if depth < 1:
+        return target
+    if [os.path.normcase(part) for part in target.parts[depth:]] != [
+        os.path.normcase(part) for part in relative.parts
+    ]:
+        return target
+    session = Path(*target.parts[:depth])
+    try:
+        linked = (
+            is_linked_worktree(session)
+            and is_canonical_linked_worktree(session)
+            and primary_worktree_root(session) == repo_root
+        )
+    except (WorkflowError, OSError):
+        return target
+    return repo_root / relative if linked else target
+
+
+def primary_maintenance_permitted(repo_root: Path, targets: Sequence[Path]) -> bool:
+    """Require every lexical and resolved target to stay in a permitted subtree.
+
+    A session worktree's same-path link to the primary is read through
+    :func:`primary_spelling`; it never widens the permitted subtrees.
+    """
+    if not targets or is_linked_worktree(repo_root):
+        return False
+    scopes = read_primary_maintenance_paths(repo_root)
+    if not scopes:
+        return False
+    excludes = read_primary_maintenance_paths(repo_root, "primary_maintenance_excludes")
+    if read_slot_registry(repo_root) == "atomic":
+        snapshot = atomic_registry(repo_root).snapshot()
+        if snapshot.get("integration_hold") or snapshot.get("integration_claim"):
+            return False
+    for target in targets:
+        if ".." in target.parts:
+            return False
+        resolved = target.resolve()
+        lexical = primary_spelling(repo_root, target)
+        if any(lexical.is_relative_to(repo_root / scope)
+               or resolved.is_relative_to(repo_root / scope) for scope in excludes):
+            return False
+        if not any(
+            lexical.is_relative_to(repo_root / scope)
+            and resolved.is_relative_to(repo_root / scope)
+            and (repo_root / scope).resolve() == repo_root / scope
+            for scope in scopes
+        ):
+            return False
+    return True
+
+
+def maintenance_banner(repo_root: Path) -> str | None:
+    if read_worktree_policy(repo_root) != "always":
+        return None
+    scopes = tuple(path for path in read_primary_maintenance_paths(repo_root)
+                   if (repo_root / path).resolve() == repo_root / path)
+    if not scopes:
+        return None
+    paths = ", ".join(f"{path}/" for path in scopes)
+    exclusions = read_primary_maintenance_paths(repo_root, "primary_maintenance_excludes")
+    excluded = " Excluded: " + ", ".join(f"{path}/" for path in exclusions) + "." if exclusions else ""
+    return (
+        f"  Direct maintenance under {paths} is permitted on the primary checkout "
+        f"without session allocation. Outside {paths}, this checkout remains "
+        "read-only except for authorized integration operations; other modifying "
+        "tasks require a session. For an authorized change, run task-start to claim an idle session." + excluded
+    )
+
+
+def worktree_contract_violation(
+    repo_root: Path, policy: str, targets: Sequence[Path] = (),
+) -> str | None:
     """Describe why the current checkout cannot modify the repository."""
     is_linked = is_linked_worktree(repo_root)
     if is_linked and not is_canonical_linked_worktree(repo_root):
@@ -834,6 +1126,8 @@ def worktree_contract_violation(repo_root: Path, policy: str) -> str | None:
             "with worktree-session.py start"
         )
     if policy == "always" and not is_linked:
+        if primary_maintenance_permitted(repo_root, targets):
+            return None
         return (
             "worktree_policy=always: the primary checkout is integration-only; "
             "start this modifying task with worktree-session.py start"
@@ -881,6 +1175,10 @@ def create_worktree(
 
     registered = existing_worktree(repo_root, branch=branch, target=target)
     if registered is not None:
+        contract = central_board(primary_worktree_root(repo_root))
+        if contract is not None:
+            contract.prepare(primary_worktree_root(repo_root), registered)
+            check_board_task(primary_worktree_root(repo_root), task)
         return registered
     if target.exists():
         raise WorkflowError(
@@ -911,11 +1209,19 @@ def create_worktree(
         provision_worktree(target, provision, dry_run=True)
         return target
 
+    primary = primary_worktree_root(repo_root)
+    contract = central_board(primary)
+    if contract is not None:
+        check_board_provisioning(contract, primary, seeds, links)
+        contract.preflight(primary_worktree_root(repo_root))
+        check_board_task(primary_worktree_root(repo_root), task)
     target.parent.mkdir(parents=True, exist_ok=True)
     run_git(
-        ["worktree", "add", str(target), "-b", branch, base],
+        ["worktree", "add", *(["--no-checkout"] if contract else []), str(target), "-b", branch, base],
         cwd=repo_root,
     )
+    if contract is not None:
+        contract.prepare(primary_worktree_root(repo_root), target)
     run_git(
         ["config", f"branch.{branch}.description", task.replace("-", " ")],
         cwd=repo_root,
@@ -961,50 +1267,66 @@ def session_claim_path(target: Path) -> Path | None:
 
 
 def read_session_claim(target: Path) -> dict[str, str] | None:
-    """Return a LIVE claim on ``target``, or ``None``.
+    """Read a persistent allocation or a live legacy claim without removing it.
 
-    A claim past :data:`SESSION_CLAIM_TTL_SECONDS` is treated as absent and
-    removed, so a session that died without parking releases its slot instead of
-    stranding it. Unreadable or malformed content is also treated as absent: the
-    claim is an advisory hint, and refusing a slot over a corrupt hint would be
-    worse than the collision it guards against.
+    Legacy records retain their age-based lifetime. Persistent records never
+    expire; invalid persistent content refuses reuse and is retained for recovery.
     """
     path = session_claim_path(target)
     if path is None or not path.is_file():
         return None
     try:
-        age = time.time() - path.stat().st_mtime
-    except OSError:
-        return None
-    if age > SESSION_CLAIM_TTL_SECONDS:
-        clear_session_claim(target)
-        return None
-    try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+        import time
+
+        age = time.time() - path.stat().st_mtime
+    except (OSError, ValueError) as exc:
+        raise WorkflowError(f"cannot read session claim {path}: {exc}; inspect or adopt explicitly") from exc
     if not isinstance(payload, dict):
+        raise WorkflowError(f"corrupt session claim {path}; inspect or adopt explicitly")
+    persistent = "persistent" in payload or "base_sha" in payload
+    if persistent:
+        if (payload.get("persistent") is not True
+                or not all(isinstance(payload.get(key), str) and payload[key]
+                           for key in ("branch", "base", "base_sha", "claimed_at"))
+                or not re.fullmatch(r"[0-9a-f]{40,64}", payload["base_sha"])):
+            raise WorkflowError(f"corrupt persistent session claim {path}; adopt explicitly to replace it")
+    elif age > SESSION_CLAIM_TTL_SECONDS:
         return None
     return {str(k): str(v) for k, v in payload.items()}
 
 
-def write_session_claim(target: Path, *, slot: str, task: str, branch: str) -> None:
-    """Record who is working this slot. Never fatal: a claim is advisory."""
+def write_session_claim(
+    target: Path, *, slot: str, task: str, branch: str,
+    base: str | None = None, base_sha: str | None = None,
+) -> None:
+    """Record a claim; persistent allocation writes must succeed or raise.
+
+    Calls without a base retain legacy advisory behavior for compatibility.
+    """
+    import socket
+    from datetime import datetime
+
     path = session_claim_path(target)
     if path is None:
+        if base is not None:
+            raise WorkflowError(f"cannot register branch {branch!r}: Git directory unavailable; use task-adopt --confirm")
         return
     payload = {
-        "slot": slot,
-        "task": task,
-        "branch": branch,
-        "pid": str(os.getpid()),
-        "host": socket.gethostname(),
-        "claimed_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "slot": slot, "task": task, "branch": branch,
+        "pid": str(os.getpid()), "host": socket.gethostname(),
+        "claimed_at": datetime.now().astimezone().isoformat(timespec="seconds"),
     }
+    if base is not None:
+        payload.update(persistent=True, base=base, base_sha=base_sha or head_sha(target, base))
     try:
-        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    except OSError:
-        pass
+        write_json_atomic(path, payload)
+    except OSError as exc:
+        if base is not None:
+            raise WorkflowError(
+                f"branch {branch!r} is preserved but allocation could not be registered at {path}: "
+                f"{exc}; fix permissions and use task-adopt --confirm"
+            ) from exc
 
 
 def clear_session_claim(target: Path) -> None:
@@ -1026,10 +1348,123 @@ def describe_session_claim(claim: dict[str, str], path: Path | None) -> str:
         if claim.get(key)
     )
     where = f"\n  claim file: {path}" if path else ""
+    recovery = (
+        "  Inspect task-status; preserve work, then explicitly adopt or release the allocation."
+        if "base_sha" in claim
+        else "  If that session is gone, delete the legacy claim file and retry."
+    )
     return (
         f"a session already claims this slot ({held}).{where}\n"
-        "  If that session is gone, delete the claim file and retry."
+        + recovery
     )
+
+
+def advisory_current_session(cwd: Path) -> tuple[Path, Path, str] | None:
+    """Resolve only the configured advisory session containing the current cwd."""
+    probe = run_git(["rev-parse", "--show-toplevel"], cwd=cwd, check=False)
+    if probe.returncode:
+        return None
+    root = Path(probe.stdout.strip()).resolve()
+    primary = primary_worktree_root(root)
+    if same_worktree(root, primary) or read_slot_registry(primary) != "advisory":
+        return None
+    for session in read_session_slots(primary):
+        if same_worktree(root, slot_target(primary, session)):
+            return primary, root, session
+    return None
+
+
+def session_identity(cwd: Path) -> dict[str, object]:
+    """Report identity and local-trunk drift without mutating Git or claims."""
+    report: dict[str, object] = {
+        "status": "not-applicable", "warnings": [], "problem": None,
+        "branch": None, "recorded_branch": None, "base_sha": None,
+        "trunk": None, "ahead": None, "behind": None, "dirty": False,
+    }
+    try:
+        context = advisory_current_session(cwd)
+    except WorkflowError as exc:
+        report.update(status="error", problem=str(exc))
+        return report
+    if context is None:
+        return report
+    primary, root, _ = context
+    branch = run_git(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd=root, check=False).stdout.strip() or None
+    report.update(branch=branch, dirty=bool(run_git(["status", "--porcelain"], cwd=root).stdout.strip()))
+    warnings: list[str] = []
+    problem = None
+    try:
+        claim = read_session_claim(root)
+    except WorkflowError as exc:
+        claim = None
+        problem = str(exc)
+    if claim:
+        report.update(recorded_branch=claim.get("branch"), base_sha=claim.get("base_sha"))
+        if not claim.get("branch"):
+            problem = "session claim has no recorded branch; use task-adopt --confirm"
+        elif claim["branch"] != branch:
+            problem = f"session identity mismatch: recorded {claim['branch']!r}, current {branch or 'detached'!r}; inspect and adopt explicitly"
+        elif "base_sha" not in claim:
+            warnings.append("legacy claim: use task-adopt --confirm to record a persistent allocation")
+    elif branch and problem is None:
+        problem = "unrecorded session branch; use task-adopt --confirm after inspection"
+    elif problem is None:
+        problem = unsaved_head(root)
+    try:
+        trunk = resolve_trunk_base(primary, None)
+        report["trunk"] = trunk
+        counts = run_git(["rev-list", "--left-right", "--count", f"HEAD...refs/heads/{trunk}"], cwd=root, check=False)
+        if counts.returncode:
+            warnings.append(f"cannot compare with local trunk {trunk!r}")
+        else:
+            ahead, behind = map(int, counts.stdout.split())
+            report.update(ahead=ahead, behind=behind)
+            if behind:
+                warnings.append(f"current HEAD is behind local {trunk} by {behind} commit(s); inspect before synchronizing")
+    except WorkflowError as exc:
+        warnings.append(str(exc))
+    report.update(problem=problem, warnings=warnings,
+                  status="error" if problem else "warning" if warnings else "ok")
+    return report
+
+
+def command_session_check(cwd: Path, *, warn_only: bool, json_output: bool) -> int:
+    """Print the read-only session diagnostic and enforce identity unless warned."""
+    report = session_identity(cwd)
+    if json_output:
+        print(json.dumps(report))
+    elif report["status"] != "not-applicable":
+        print(f"Session {report['status']}: branch={report['branch'] or 'detached'} "
+              f"recorded={report['recorded_branch'] or 'none'} trunk={report['trunk'] or 'unknown'} "
+              f"base_sha={report['base_sha'] or 'unknown'} ahead={report['ahead']} "
+              f"behind={report['behind']} dirty={report['dirty']}")
+        if report["problem"]:
+            print(f"ERROR: {report['problem']}")
+        for warning in report["warnings"]:
+            print(f"WARNING: {warning}")
+    return 2 if report["problem"] and not warn_only else 0
+
+
+def command_task_adopt(cwd: Path, *, confirm: bool) -> int:
+    """Preview or explicitly replace the current advisory session allocation."""
+    context = advisory_current_session(cwd)
+    if context is None:
+        raise WorkflowError("task-adopt requires the current configured advisory session")
+    primary, root, session = context
+    trunk = resolve_trunk_base(primary, None)
+    branch = current_branch(root)
+    if branch == trunk:
+        raise WorkflowError("task-adopt refuses the trunk branch")
+    base_sha = run_git(["merge-base", "HEAD", f"refs/heads/{trunk}"], cwd=root).stdout.strip()
+    previous = session_identity(root)["recorded_branch"]
+    print(f"{'Adopting' if confirm else 'Would adopt'} {branch!r}; previous recorded branch: "
+          f"{previous or 'none'}; base={trunk} base_sha={base_sha}")
+    if confirm:
+        write_session_claim(root, slot=session, task=branch.partition('/')[2] or branch,
+                            branch=branch, base=trunk, base_sha=base_sha)
+    else:
+        print("Preview only; run task-adopt --confirm to register this branch")
+    return 0
 
 
 def create_slot(
@@ -1045,6 +1480,9 @@ def create_slot(
     target = slot_target(repo_root, slot)
     registered = worktree_at_path(repo_root, target)
     if registered is not None:
+        contract = central_board(primary_worktree_root(repo_root))
+        if contract is not None:
+            contract.prepare(primary_worktree_root(repo_root), target)
         return target.resolve()
     if target.exists():
         raise WorkflowError(
@@ -1063,17 +1501,82 @@ def create_slot(
         provision_worktree(target, provision, dry_run=True)
         return target
 
+    primary = primary_worktree_root(repo_root)
+    contract = central_board(primary)
+    if contract is not None:
+        check_board_provisioning(contract, primary, seeds, links)
+        contract.preflight(primary_worktree_root(repo_root))
     target.parent.mkdir(parents=True, exist_ok=True)
     run_git(
-        ["worktree", "add", "--detach", str(target), base],
+        ["worktree", "add", *(["--no-checkout"] if contract else []), "--detach", str(target), base],
         cwd=repo_root,
     )
+    if contract is not None:
+        contract.prepare(primary_worktree_root(repo_root), target)
     for seed in seed_worktree(repo_root, target, seeds):
         print(f"seeded {seed}")
     for link in link_worktree(repo_root, target, links):
         print(f"linked {link}")
     provision_worktree(target, provision)
     return target
+
+
+# How the reflog words a move of the trunk that puts a new version of its commits in place.
+TRUNK_REWRITE = re.compile(r"commit \(amend\)|(?:rebase|pull)\b.*\bfinish")
+
+
+def replaced_on_trunk(target: Path, sha: str) -> bool:
+    """Whether the trunk once held this commit and holds a new version of it now.
+
+    An amend or a rebase leaves one there. A reset does not, nor does a rebase that
+    drops the commit.
+    """
+    def lost(commit: str, tip: str) -> bool:
+        command = ["merge-base", "--is-ancestor", commit, tip]
+        return run_git(command, cwd=target, check=False).returncode != 0
+
+    trunk = f"refs/heads/{resolve_trunk_name(target)}"
+    moves = run_git(
+        ["reflog", "show", "--format=%H %gs", trunk], cwd=target, check=False
+    ).stdout.splitlines()
+    at = next((i for i, move in enumerate(moves) if move.startswith(sha)), 0)
+    for move in reversed(moves[max(0, at - 50):at]):  # the moves after it, oldest first
+        tip, _, action = move.partition(" ")
+        if not lost(sha, tip):
+            continue
+        if not TRUNK_REWRITE.match(action):
+            return False
+        if not action.startswith("commit"):  # a rebase keeps the changes of what it keeps
+            missing = ["rev-list", "--count", "--cherry-pick", "--right-only", "--no-merges"]
+            if run_git([*missing, f"{tip}...{sha}", "--"], cwd=target).stdout.strip() != "0":
+                return False
+        if not lost(tip, trunk):
+            return True
+        sha = tip
+    return False
+
+
+def unsaved_head(target: Path) -> str | None:
+    """Explain a detached HEAD that no branch or tag contains, else return None.
+
+    Switching such a checkout away leaves its commits only in that worktree's
+    reflog. A former trunk commit, since amended or rebased, is no work of the
+    checkout. Call it for a detached checkout; it does not test for detachment.
+    """
+    saved = run_git(
+        ["for-each-ref", "--count=1", "--contains", "HEAD",
+         "refs/heads", "refs/remotes", "refs/tags"],
+        cwd=target,
+    ).stdout.strip()
+    if saved:
+        return None
+    sha = head_sha(target)
+    if replaced_on_trunk(target, sha):
+        return None
+    return (
+        f"detached HEAD {sha[:12]} is in no branch or tag; keep it with "
+        f"`git branch <name> {sha[:12]}` from the primary checkout"
+    )
 
 
 def claim_slot(
@@ -1085,10 +1588,13 @@ def claim_slot(
     base: str,
     dry_run: bool,
     reseed: bool = True,
+    recorded_base: str | None = None,
 ) -> Path:
     """Claim an idle slot by checking out a new task branch in it."""
     validate_task(task)
     repo_root = repository_root(cwd)
+    if not dry_run:
+        check_board_task(primary_worktree_root(repo_root), task)
     target = create_slot(cwd=cwd, slot=slot, base=base, dry_run=dry_run)
     if dry_run:
         print(f"would claim {slot} on new branch {branch_type}/{task} from {base}")
@@ -1108,6 +1614,9 @@ def claim_slot(
         raise WorkflowError(
             f"session slot {slot!r} is dirty; inspect it before reuse"
         )
+    unsaved = unsaved_head(target)
+    if unsaved:
+        raise WorkflowError(f"session slot {slot!r}: {unsaved}")
 
     # The two checks above read GIT state, which is a proxy for a session rather
     # than a record of one: a session that is live but has not yet branched or
@@ -1135,16 +1644,28 @@ def claim_slot(
             "claiming a slot"
         )
 
+    # Load the board before changing the slot: a failed load must leave it as found.
+    contract = central_board(primary_worktree_root(repo_root))
     if reseed:
         refresh_stale_seeds(repo_root, target, read_worktree_seed(repo_root))
 
     run_git(["switch", "--detach", base], cwd=target)
     run_git(["switch", "-c", branch, base], cwd=target)
+    if contract is not None:
+        contract.prepare(primary_worktree_root(repo_root), target)
+    # Reused slots may predate newly declared seeds and runtime links. Provision
+    # after checkout, which may add or remove tracked files at the same paths.
+    if reseed:
+        for seed in seed_worktree(repo_root, target, read_worktree_seed(repo_root)):
+            print(f"seeded {seed}")
+    for link in link_worktree(repo_root, target, read_worktree_link(repo_root)):
+        print(f"linked {link}")
     run_git(
         ["config", f"branch.{branch}.description", task.replace("-", " ")],
         cwd=repo_root,
     )
-    write_session_claim(target, slot=slot, task=task, branch=branch)
+    write_session_claim(target, slot=slot, task=task, branch=branch,
+                        base=recorded_base or base, base_sha=head_sha(target))
     return target
 
 
@@ -1165,6 +1686,19 @@ def park_slot(*, cwd: Path, slot: str, base: str) -> Path:
     )
     if current.returncode == 0:
         branch = current.stdout.strip()
+    else:
+        unsaved = unsaved_head(target)
+        if unsaved:
+            raise WorkflowError(f"session slot {slot!r} cannot be parked: {unsaved}")
+        # The claim still names the task's branch when HEAD has left it.
+        branch = (read_session_claim(target) or {}).get("branch", "")
+        if branch and run_git(
+            ["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
+            cwd=target,
+            check=False,
+        ).returncode != 0:
+            branch = ""
+    if branch:
         landed = run_git(
             ["merge-base", "--is-ancestor", branch, base],
             cwd=target,
@@ -1175,7 +1709,11 @@ def park_slot(*, cwd: Path, slot: str, base: str) -> Path:
                 f"session slot {slot!r} branch {branch!r} has not reached {base}; "
                 "land or preserve it before parking"
             )
+    # Load the board before moving the slot: a failed load must leave it as found.
+    contract = central_board(primary_worktree_root(repo_root))
     run_git(["switch", "--detach", base], cwd=target)
+    if contract is not None:
+        contract.prepare(primary_worktree_root(repo_root), target)
     # Released LAST, after the dirty and landed checks have both passed. A park
     # that raises must leave the claim standing: the slot is still someone's.
     clear_session_claim(target)
@@ -1247,7 +1785,11 @@ def advisory_session_records(primary: Path) -> list[dict[str, object]]:
     for session in read_session_slots(primary):
         target = slot_target(primary, session)
         registered = worktree_at_path(primary, target) is not None
-        claim = read_session_claim(target) if registered else None
+        claim, claim_error = None, None
+        try:
+            claim = read_session_claim(target) if registered else None
+        except WorkflowError as exc:
+            claim_error = str(exc)
         branch = ""
         is_dirty = False
         if registered:
@@ -1266,6 +1808,9 @@ def advisory_session_records(primary: Path) -> list[dict[str, object]]:
         if not registered and target.exists():
             state = "QUARANTINED"
             reason = "canonical session path exists but is not a registered worktree"
+        elif claim_error:
+            state = "QUARANTINED"
+            reason = claim_error
         elif claim and branch and claim_branch and claim_branch != branch:
             state = "QUARANTINED"
             reason = (
@@ -1279,8 +1824,8 @@ def advisory_session_records(primary: Path) -> list[dict[str, object]]:
             state = "QUARANTINED"
             reason = "detached session worktree is dirty"
         else:
-            state = "EMPTY"
-            reason = None
+            reason = unsaved_head(target) if registered else None
+            state = "QUARANTINED" if reason else "EMPTY"
         records.append(
             {
                 "session": session,
@@ -1349,6 +1894,7 @@ def resolve_advisory_session(
 def command_advisory_task_start(
     *,
     primary: Path,
+    caller: Path,
     task: str,
     branch_type: str,
     base: str | None,
@@ -1402,9 +1948,9 @@ def command_advisory_task_start(
             # the whole point of the claim is that Git cannot see the holder:
             # a landed-and-parked session looks idle while still being worked.
             claim = record.get("claim")
-            detail = ""
+            detail = f"; {record['reason']}" if record["reason"] else ""
             if claim:
-                detail = "; " + describe_session_claim(
+                detail += "; " + describe_session_claim(
                     claim, session_claim_path(Path(str(record["worktree"])))
                 )
             raise WorkflowError(
@@ -1412,6 +1958,10 @@ def command_advisory_task_start(
                 f"no other session was selected{detail}"
             )
         raise WorkflowError("no EMPTY advisory session is available")
+    if caller != primary and not same_worktree(str(selected["worktree"]), caller):
+        raise WorkflowError(
+            "task-start from a linked checkout may claim only that same configured session"
+        )
 
     branch = f"{branch_type}/{task}"
     if run_git(
@@ -1454,6 +2004,7 @@ def command_advisory_task_start(
         base=base_sha,
         dry_run=False,
         reseed=reseed,
+        recorded_base=resolved_base,
     )
     print(
         json.dumps(
@@ -1500,10 +2051,27 @@ def command_task_start(
     """Start a task using the repository-selected session backend."""
     validate_task(task)
     repo_root = repository_root(cwd)
-    primary = require_primary_checkout(repo_root)
+    primary = primary_worktree_root(repo_root)
+    if repo_root != primary:
+        if task_backend(primary) != "advisory" or launch:
+            raise WorkflowError(
+                "task-start from a linked checkout requires advisory mode and --no-launch"
+            )
+        if slot is None:
+            raise WorkflowError(
+                "task-start from a linked checkout requires --session naming this session"
+            )
+    if not dry_run:
+        missing = [link for link in read_worktree_link(primary) if not (primary / link).exists()]
+        if missing:
+            raise WorkflowError(
+                "missing worktree_link source in primary checkout: " + ", ".join(missing)
+                + "; generate/refresh the primary runtime before task-start"
+            )
     if task_backend(primary) == "advisory":
         return command_advisory_task_start(
             primary=primary,
+            caller=repo_root,
             task=task,
             branch_type=branch_type,
             base=base,
@@ -1585,6 +2153,7 @@ def command_task_start(
         )
         return 0
 
+    check_board_task(primary, task)
     claim = registry.claim_first(
         candidate_slots,
         task=task,
@@ -1611,9 +2180,19 @@ def command_task_start(
             raise WorkflowError(
                 f"allocated slot {slot!r} is dirty; it has been quarantined"
             )
+        unsaved = unsaved_head(target)
+        if unsaved:
+            raise WorkflowError(f"allocated slot {slot!r}: {unsaved}")
+        contract = central_board(primary)
         refresh_stale_seeds(primary, target, read_worktree_seed(primary))
         run_git(["switch", "--detach", base_sha], cwd=target)
         run_git(["switch", "-c", branch, base_sha], cwd=target)
+        if contract is not None:
+            contract.prepare(primary, target)
+        for seed in seed_worktree(primary, target, read_worktree_seed(primary)):
+            print(f"seeded {seed}")
+        for link in link_worktree(primary, target, read_worktree_link(primary)):
+            print(f"linked {link}")
         run_git(
             ["config", f"branch.{branch}.description", task.replace("-", " ")],
             cwd=primary,
@@ -1707,14 +2286,21 @@ def command_task_resume(
             primary, cwd=cwd, selector=selector
         )
         target = Path(str(record["worktree"]))
+        contract = central_board(primary)
+        if contract is not None:
+            contract.storage.canonical_root(target)
         branch = str(record["branch"])
         task = str(record["task"] or branch)
-        write_session_claim(
-            target,
-            slot=str(record["session"]),
-            task=task,
-            branch=branch,
-        )
+        identity = session_identity(target)
+        if identity["problem"]:
+            raise WorkflowError(str(identity["problem"]))
+        for warning in identity["warnings"]:
+            print(f"WARNING: {warning}", file=sys.stderr)
+        existing = read_session_claim(target)
+        if not existing or "base_sha" not in existing:
+            write_session_claim(
+                target, slot=str(record["session"]), task=task, branch=branch,
+            )
         print(
             json.dumps(
                 {
@@ -1754,6 +2340,9 @@ def command_task_resume(
             f"task lane is {state}; task-resume requires CLAIMED or OCCUPIED"
         )
     target = Path(str(payload["worktree"]))
+    contract = central_board(primary)
+    if contract is not None:
+        contract.storage.canonical_root(target)
     registered = {
         str(Path(entry["worktree"]).resolve())
         for entry in worktree_entries(primary)
@@ -2072,7 +2661,8 @@ def command_lane_banner_hook(*, cwd: Path, current_only: bool) -> int:
                     lines.extend(
                         [
                             f"INTEGRATION CHECKOUT: primary | {condition}",
-                            "  Normal modifying tasks start with task-start; this "
+                            (maintenance_banner(primary) if not hold and not integration else None)
+                            or "  Normal modifying tasks start with task-start; this "
                             "checkout is for integration and read-only work.",
                         ]
                     )
@@ -2093,11 +2683,13 @@ def command_lane_banner_hook(*, cwd: Path, current_only: bool) -> int:
                         "  Stop before modifying until the atomic registry is inspected.",
                     ]
                 )
-        elif read_worktree_policy(primary) == "always":
+        else:
             # Advisory sessions are re-entered by `cd`, with no launcher output
             # to say where you landed. Without this line the prompt-time banner
             # is silent in exactly the mode that has no other identity signal --
-            # and "confirm you're in the right one" is the whole contract.
+            # and "confirm you're in the right one" is the whole contract. A
+            # registered session slot speaks under every worktree policy; only
+            # the primary's integration notice depends on `always`.
             try:
                 record = next(
                     (
@@ -2109,13 +2701,36 @@ def command_lane_banner_hook(*, cwd: Path, current_only: bool) -> int:
                 )
                 if record is not None:
                     state = str(record.get("state", "?"))
+                    session = record.get("session", "?")
                     if state == "EMPTY":
+                        trunk = read_top_level_scalar(primary, "trunk", "<trunk>")
+                        # `task-start` is a verb of this script, not a command
+                        # on PATH; print the runnable form.
+                        script = Path(__file__).resolve().as_posix()
                         lines.extend(
                             [
-                                f"FREE TASK SESSION: {record.get('session', '?')} | "
-                                "parked, no branch",
-                                "  Allocate it with task-start from the primary "
-                                "checkout; do not create a branch here by hand.",
+                                f"FREE TASK SESSION: {session} | parked, no branch",
+                                "  A modifying request authorizes this session to claim itself "
+                                f'with python "{script}" task-start --task <task> '
+                                f"--type <type> --session {session} "
+                                f"--base {trunk} --no-launch before any edit. "
+                                "Do not create the branch by hand.",
+                            ]
+                        )
+                    elif state == "QUARANTINED":
+                        status = run_git(["status", "--short"], cwd=repo_root, check=False)
+                        dirty = [line for line in status.stdout.splitlines() if line.strip()]
+                        shown = "; ".join(dirty[:5]) + (
+                            f"; +{len(dirty) - 5} more" if len(dirty) > 5 else ""
+                        )
+                        lines.extend(
+                            [
+                                (f"BLOCKED TASK SESSION: {session} | "
+                                 f"{record.get('reason') or 'quarantined'}"),
+                                *([f"  Uncommitted: {shown}"] if dirty else []),
+                                ("  STOP before modifying: report this state to the user and "
+                                 "wait for direction. Do not claim, stash, reset, discard, or "
+                                 "commit here."),
                             ]
                         )
                     else:
@@ -2125,16 +2740,19 @@ def command_lane_banner_hook(*, cwd: Path, current_only: bool) -> int:
                                 f"{record.get('session', '?')} | "
                                 f"{record.get('task') or 'no task'} | "
                                 f"{branch_or_detached(repo_root)} | {state} | pinned",
-                                "  If this prompt names a different task, take another "
-                                "session; this one holds its branch until task-land.",
+                                "  Stay in this session and branch for follow-up tasks "
+                                "until the user asks to switch or land. Commit each "
+                                "completed task separately; do not implicitly land or push.",
                             ]
                         )
-                elif same_worktree(repo_root, primary):
+                elif (same_worktree(repo_root, primary)
+                      and read_worktree_policy(primary) == "always"):
                     lines.extend(
                         [
                             "INTEGRATION CHECKOUT: primary",
-                            "  Modifying tasks belong in a session worktree; this "
-                            "checkout is for integration and read-only work.",
+                            maintenance_banner(primary) or "  For an authorized change, run task-start to claim an idle session. "
+                            "The primary checkout "
+                            "is for integration and read-only work.",
                         ]
                     )
             except (WorkflowError, OSError, ValueError) as exc:
@@ -2347,6 +2965,13 @@ def cleanup_integrated_claim(
             f"branch {branch!r} is not an ancestor of {target!r}; cleanup refused"
         )
     park_slot(cwd=primary, slot=slot, base=target)
+    # Ancestry to target is proven above; an older upstream backup must not
+    # become Git's deletion target. Preserve the remote branch itself.
+    if run_git(
+        ["for-each-ref", "--format=%(upstream)", f"refs/heads/{branch}"],
+        cwd=primary,
+    ).stdout.strip():
+        run_git(["branch", "--unset-upstream", branch], cwd=primary)
     run_git(["branch", "-d", branch], cwd=primary)
     registry.release(claim_id, expected=("CLEANING", "QUARANTINED", "READY"))
     return {
@@ -2394,6 +3019,7 @@ def command_advisory_task_land(
     claim: str | None,
     target: str | None,
     verify: str | None,
+    maintenance_record: Path | None = None,
 ) -> int:
     """Merge a derived-ready advisory task, prove ancestry, and free its session."""
     if claim:
@@ -2404,6 +3030,9 @@ def command_advisory_task_land(
     target = resolve_integration_target(primary, target)
     record = resolve_advisory_session(primary, cwd=primary, selector=selector)
     worktree = Path(str(record["worktree"]))
+    contract = central_board(primary)
+    if contract is not None:
+        contract.storage.canonical_root(worktree)
     session = str(record["session"])
     task = str(record["task"] or record["branch"])
     branch = str(record["branch"])
@@ -2411,9 +3040,9 @@ def command_advisory_task_land(
         raise WorkflowError(
             f"primary checkout must have target branch {target!r} checked out"
         )
-    if run_git(["status", "--porcelain"], cwd=primary).stdout.strip():
+    if run_git(["diff", "--cached", "--name-only"], cwd=primary).stdout.strip():
         raise WorkflowError(
-            "primary checkout is dirty; advisory integration cannot prove writes do not overlap"
+            "primary checkout has staged changes; preserve them and land only after the index is clear"
         )
     if run_git(["status", "--porcelain"], cwd=worktree).stdout.strip():
         raise WorkflowError("task worktree is dirty; task-land requires committed work")
@@ -2421,31 +3050,68 @@ def command_advisory_task_land(
         raise WorkflowError(
             f"session {session!r} no longer has task branch {branch!r} checked out"
         )
-    rebased = run_git(["rebase", target], cwd=worktree, check=False)
-    if rebased.returncode != 0:
-        detail = rebased.stderr.strip() or rebased.stdout.strip() or "unknown Git error"
-        raise WorkflowError(
-            f"rebase of {branch!r} onto {target!r} conflicted and was NOT "
-            f"reverted: {detail}. Resolve or abort the rebase in {worktree}; "
-            f"the task branch and session {session!r} remain intact"
-        )
-    source_sha = head_sha(worktree)
-    if head_sha(primary, branch) != source_sha:
-        raise WorkflowError(
-            "task branch and session HEAD disagree; synchronize or inspect them before landing"
-        )
-
     already_landed = run_git(
         ["merge-base", "--is-ancestor", branch, target],
         cwd=primary,
         check=False,
     ).returncode == 0
+    needs_merged_check = False
     if not already_landed:
-        merged = run_git(
-            ["merge", "--no-ff", "--no-edit", branch],
-            cwd=primary,
+        if not verify or not verify.strip():
+            raise WorkflowError(
+                "advisory task-land requires --verify with an executable check command "
+                "before integrating an unmerged branch"
+            )
+        target_sha = head_sha(primary, target)
+        source_sha = head_sha(worktree)
+        # An already-synchronized candidate may retain merges and original
+        # commits cited as evidence. Rebasing it again would flatten that graph.
+        synchronized = run_git(
+            ["merge-base", "--is-ancestor", target_sha, source_sha],
+            cwd=worktree,
             check=False,
-        )
+        ).returncode == 0
+        if not synchronized:
+            rebased = run_git(
+                ["-c", "rebase.autoStash=false", "rebase", target_sha],
+                cwd=worktree,
+                check=False,
+            )
+            if rebased.returncode != 0:
+                detail = rebased.stderr.strip() or rebased.stdout.strip() or "unknown Git error"
+                raise WorkflowError(
+                    f"rebase of {branch!r} onto {target!r} conflicted and was NOT "
+                    f"reverted: {detail}. Resolve or abort the rebase in {worktree}; "
+                    f"the task branch and session {session!r} remain intact"
+                )
+            source_sha = head_sha(worktree)
+        checked = subprocess.run(verify, cwd=worktree, shell=True, check=False)
+        if checked.returncode != 0:
+            raise WorkflowError(
+                f"task-land pre-merge --verify failed with exit {checked.returncode}: {verify}; "
+                "no merge was attempted; the task branch and session remain intact"
+            )
+        if (
+            current_branch(worktree) != branch
+            or head_sha(worktree) != source_sha
+            or head_sha(primary, branch) != source_sha
+            or run_git(["status", "--porcelain"], cwd=worktree).stdout.strip()
+        ):
+            raise WorkflowError(
+                "task changed during --verify; no merge was attempted; inspect and reverify the candidate"
+            )
+        if current_branch(primary) != target or head_sha(primary, target) != target_sha:
+            raise WorkflowError(
+                "integration target moved during --verify; no merge was attempted; rebase and reverify"
+            )
+        if run_git(["diff", "--cached", "--name-only"], cwd=primary).stdout.strip():
+            raise WorkflowError(
+                "primary checkout acquired staged changes during --verify; no merge was attempted"
+            )
+        # Never auto-stash local work. Git itself refuses overlapping tracked or
+        # untracked paths; merge the checked commit rather than a movable ref.
+        merged = merge_with_board_guard(primary, source_sha,
+                                       maintenance_record=maintenance_record, verify=verify)
         if merged.returncode != 0:
             detail = merged.stderr.strip() or merged.stdout.strip() or "unknown Git error"
             merge_in_progress = run_git(
@@ -2463,11 +3129,38 @@ def command_advisory_task_land(
                 f"git merge refused before a merge started: {detail}; the task "
                 "branch and session remain intact"
             )
-    if verify:
+        needs_merged_check = (
+            run_git(
+                ["diff", "--quiet", source_sha, target],
+                cwd=primary,
+                check=False,
+            ).returncode
+            != 0
+        )
+    if verify and verify.strip() and needs_merged_check:
+        merged_sha = head_sha(primary)
+        task_sha = head_sha(worktree)
+        primary_status = run_git(["status", "--porcelain"], cwd=primary).stdout
+        primary_diff = run_git(["diff", "--binary", "--no-ext-diff"], cwd=primary).stdout
         checked = subprocess.run(verify, cwd=primary, shell=True, check=False)
         if checked.returncode != 0:
             raise WorkflowError(
                 f"task-land --verify failed with exit {checked.returncode}: {verify}; "
+                "the merge was NOT reverted and the session remains claimed"
+            )
+        if (
+            current_branch(primary) != target
+            or head_sha(primary) != merged_sha
+            or current_branch(worktree) != branch
+            or head_sha(worktree) != task_sha
+            or head_sha(primary, branch) != task_sha
+            or run_git(["status", "--porcelain"], cwd=worktree).stdout.strip()
+            or run_git(["diff", "--cached", "--name-only"], cwd=primary).stdout.strip()
+            or run_git(["status", "--porcelain"], cwd=primary).stdout != primary_status
+            or run_git(["diff", "--binary", "--no-ext-diff"], cwd=primary).stdout != primary_diff
+        ):
+            raise WorkflowError(
+                "repository changed during required merged-target --verify; cleanup refused; "
                 "the merge was NOT reverted and the session remains claimed"
             )
     if run_git(
@@ -2479,6 +3172,13 @@ def command_advisory_task_land(
             f"branch {branch!r} is not an ancestor of {target!r}; cleanup refused"
         )
     park_slot(cwd=primary, slot=session, base=target)
+    # Ancestry to target is proven above; an older upstream backup must not
+    # become Git's deletion target. Preserve the remote branch itself.
+    if run_git(
+        ["for-each-ref", "--format=%(upstream)", f"refs/heads/{branch}"],
+        cwd=primary,
+    ).stdout.strip():
+        run_git(["branch", "--unset-upstream", branch], cwd=primary)
     run_git(["branch", "-d", branch], cwd=primary)
     print(
         json.dumps(
@@ -2511,6 +3211,7 @@ def command_task_land(
     claim: str | None,
     target: str | None,
     verify: str | None,
+    maintenance_record: Path | None = None,
 ) -> int:
     """Collapse integration-start, the merge, and integration-complete.
 
@@ -2518,7 +3219,7 @@ def command_task_land(
     `complete` is the reviewer's bail-out window -- it is where
     `integration-return` hands a lane back unmerged -- so collapsing it is safe
     exactly when nobody is standing in it. That is `integration_mode: self`;
-    `approval` and `hybrid` both route admission through `git-integrator` and
+    `approval` and `hybrid` both require independent admission and
     keep the two-step form. A risk flag outranks the mode everywhere, so a
     flagged lane is refused even under `self`.
 
@@ -2527,6 +3228,11 @@ def command_task_land(
     slot is parked, so the operator resolves, commits, and finishes with
     `integration-complete <sel>`. Never pushes.
     """
+    # cmd.exe runs only the first line, and sh reports only the last line's exit.
+    if verify and re.search(r"[\r\n]", verify.rstrip()):
+        raise WorkflowError(
+            "task-land --verify must be one line; join several checks with &&"
+        )
     repo_root = repository_root(cwd)
     primary = require_primary_checkout(repo_root)
     if task_backend(primary) == "advisory":
@@ -2536,7 +3242,10 @@ def command_task_land(
             claim=claim,
             target=target,
             verify=verify,
+            maintenance_record=maintenance_record,
         )
+    if maintenance_record is not None:
+        raise WorkflowError("Bounded maintenance landing currently requires the advisory backend")
     target = resolve_integration_target(primary, target)
     registry = atomic_registry(primary)
     claim_id = resolve_lane_claim(registry, selector=selector, claim=claim)
@@ -2556,16 +3265,37 @@ def command_task_land(
             "only where there is no separate reviewer (integration_mode: self)"
         )
     branch = str(payload["branch"])
+    worktree = Path(str(payload["worktree"]))
+    if verify and verify.strip():
+        source_sha = head_sha(primary, branch)
+        target_sha = head_sha(primary, target)
+        checked = subprocess.run(verify, cwd=worktree, shell=True, check=False)
+        if checked.returncode != 0:
+            raise WorkflowError(
+                f"task-land pre-merge --verify failed with exit {checked.returncode}: "
+                f"{verify}; no merge was attempted and the lane remains READY"
+            )
+        if (
+            current_branch(worktree) != branch
+            or head_sha(worktree) != source_sha
+            or head_sha(primary, branch) != source_sha
+            or run_git(["status", "--porcelain"], cwd=worktree).stdout.strip()
+        ):
+            raise WorkflowError(
+                "task changed during --verify; no merge was attempted; inspect and "
+                "reverify the candidate"
+            )
+        if current_branch(primary) != target or head_sha(primary, target) != target_sha:
+            raise WorkflowError(
+                "integration target moved during --verify; no merge was attempted; "
+                "resynchronize and reverify"
+            )
     start_integration(
         primary=primary, registry=registry, claim_id=claim_id, target=target
     )
     # landing-merge.md prescribes a bare `--no-ff`; --no-edit only keeps git
     # from opening an editor when a tty happens to be attached.
-    merged = run_git(
-        ["merge", "--no-ff", "--no-edit", branch],
-        cwd=primary,
-        check=False,
-    )
+    merged = merge_with_board_guard(primary, branch)
     if merged.returncode != 0:
         detail = merged.stderr.strip() or merged.stdout.strip() or "unknown Git error"
         merge_in_progress = run_git(
@@ -2602,7 +3332,15 @@ def command_task_land(
             file=sys.stderr,
         )
         return 2
-    if verify:
+    needs_merged_check = (
+        run_git(
+            ["diff", "--quiet", branch, target],
+            cwd=primary,
+            check=False,
+        ).returncode
+        != 0
+    )
+    if verify and verify.strip() and needs_merged_check:
         checked = subprocess.run(verify, cwd=primary, shell=True, check=False)
         if checked.returncode != 0:
             reason = f"task-land --verify failed with exit {checked.returncode}: {verify}"
@@ -2719,6 +3457,11 @@ def command_slot_recover(
             claim_id=claim_id,
             target=target,
         )
+        # A landing whose cleanup failed still holds the integration lock, and
+        # nothing can release it once the lane is gone. Another lane's lock stays.
+        held = registry.snapshot()["integration_claim"]
+        if held and held.get("claim_id") == claim_id:
+            registry.release_integration(claim_id)
         print(json.dumps({"status": "EMPTY", **result}, indent=2, sort_keys=True))
         return 0
     if not session_command:
@@ -2851,10 +3594,72 @@ def command_sync(cwd: Path, *, dry_run: bool) -> int:
     return 0
 
 
-def command_check(cwd: Path) -> int:
+def command_preflight(cwd: Path) -> int:
+    """Report local workflow settings and the next checkout step without writes."""
+    root = repository_root(cwd)
+    primary = primary_worktree_root(root)
+    linked = not same_worktree(root, primary)
+    branch = branch_or_detached(root)
+    mode = read_mode(root)
+    policy = read_worktree_policy(root)
+    registry = read_slot_registry(primary)
+    integration = read_integration_mode(primary)
+    slots = read_session_slots(primary)
+    slot = next((name for name in slots if linked and same_worktree(
+        root, canonical_worktree_path(primary, name)
+    )), None)
+    trunk = _known_trunk(primary)
+    if not trunk:
+        main_exists = run_git(["show-ref", "--verify", "--quiet", "refs/heads/main"],
+                              cwd=primary, check=False).returncode == 0
+        master_exists = run_git(["show-ref", "--verify", "--quiet", "refs/heads/master"],
+                                cwd=primary, check=False).returncode == 0
+        trunk = "master" if not main_exists and master_exists else "main"
+    landing = read_top_level_scalar(root, "isolation_landing", preset_default(root, "isolation_landing"))
+    backup = read_top_level_scalar(root, "auto_push", preset_default(root, "auto_push")).lower()
+    if landing not in {"auto", "approval"} or backup not in {"true", "false"}:
+        raise WorkflowError(".git-workflow.yml requires isolation_landing: auto or approval and auto_push: true or false")
+    status = run_git(["--no-optional-locks", "status", "--short"], cwd=root).stdout.rstrip()
+    violation = worktree_contract_violation(root, policy)
+    if linked and violation:
+        next_step = violation
+    elif branch == "(detached)":
+        if slot and not status:
+            next_step = f"Follow the {registry} session contract to claim {slot} before editing."
+        else:
+            next_step = "Stop and resolve the detached checkout before editing."
+    elif violation:
+        next_step = "Use an isolated worktree before editing."
+        if read_primary_maintenance_paths(root):
+            next_step += " For direct maintenance, verify each target with check --path."
+    elif slot:
+        next_step = "Verify the recorded task and branch before continuing in this session."
+    elif status:
+        next_step = "Inspect the listed changes and confirm ownership and overlap before editing."
+    elif branch != trunk:
+        next_step = "Confirm the branch purpose matches the task before editing."
+    else:
+        next_step = "Check repository instructions and known concurrency before proceeding on trunk."
+
+    print(f"Repository: {root}")
+    print(f"Checkout: {slot or ('linked' if linked else 'primary')} | branch={branch} | trunk={trunk}")
+    print(f"Workflow: mode={mode} | worktree_policy={policy} | isolation_landing={landing} | auto_push={backup}")
+    print(f"Sessions: slot_registry={registry} | integration_mode={integration} "
+          f"| session_slots={', '.join(slots) or 'none'}")
+    print(f"Working tree:\n{status}" if status else "Working tree: clean")
+    print(f"Next: {next_step}")
+    return 0
+
+
+def command_check(cwd: Path, *, paths: Sequence[str] = (), staged: bool = False) -> int:
     repo_root = repository_root(cwd)
     policy = read_worktree_policy(repo_root)
-    violation = worktree_contract_violation(repo_root, policy)
+    targets = [cwd / path for path in paths]
+    if staged:
+        targets.extend(repo_root / path for path in run_git(
+            ["diff", "--cached", "--name-only", "--no-renames", "-z"], cwd=repo_root,
+        ).stdout.split("\0") if path)
+    violation = worktree_contract_violation(repo_root, policy, targets)
     if violation is not None:
         print(violation, file=sys.stderr)
         return 2
@@ -2884,12 +3689,12 @@ def deny_payload(reason: str) -> str:
 
 
 def path_candidates(tool_input: dict) -> list[str]:
-    """The documented path argument, or a defensive guess when there is none.
+    """Collect every documented or path-like argument, including rename ends.
 
     ``file_path`` / ``notebook_path`` / ``path`` cover Claude and Codex and are
-    matched case-insensitively, first hit wins. Copilot's `create`, `edit` and
-    `str_replace_editor` argument keys are NOT published, so when none of those
-    is present the fallback accepts any other string value whose key reads like
+    matched case-insensitively. Copilot's `create`, `edit` and
+    `str_replace_editor` argument keys are NOT published, so also accept any
+    other string value whose key reads like
     a path. It is deliberately narrow: content-carrying keys are excluded by
     name and multi-line values are excluded by shape, because a file body
     mistaken for a path is a wrong answer, not a missing one.
@@ -2897,10 +3702,6 @@ def path_candidates(tool_input: dict) -> list[str]:
     if not isinstance(tool_input, dict):
         return []
     lowered = {str(key).lower(): value for key, value in tool_input.items()}
-    for key in ("file_path", "notebook_path", "path", "filepath", "filename"):
-        raw = lowered.get(key)
-        if isinstance(raw, str) and raw:
-            return [raw]
     return [
         value
         for key, value in lowered.items()
@@ -2943,9 +3744,7 @@ def write_targets(cwd: Path, tool_name: str, tool_input: dict) -> list[Path]:
         # check runs, which would turn a deny into a silent allow.
         try:
             candidate = Path(raw).expanduser()
-            target = (
-                candidate if candidate.is_absolute() else cwd / candidate
-            ).resolve()
+            target = candidate if candidate.is_absolute() else cwd / candidate
         except Exception:
             continue
         if target not in seen:
@@ -2960,6 +3759,63 @@ def write_probe(target: Path) -> Path:
     while not probe.exists() and probe != probe.parent:
         probe = probe.parent
     return probe
+
+
+def may_hold_repository(folder: Path) -> bool:
+    """Whether Git could find a repository from ``folder``, decided without starting Git.
+
+    Git started in a junction or a linked folder finds the repository behind it, so the
+    path is searched both as written and where it leads. In doubt, Git decides.
+    """
+    if os.environ.get("GIT_DIR"):
+        return True
+    try:
+        return any(
+            (parent / ".git").exists()
+            for start in dict.fromkeys((folder, folder.resolve()))
+            for parent in (start, *start.parents)
+        )
+    except OSError:
+        return True
+
+
+def guard_violation_reason(
+    cwd: Path, repo_root: Path, targets: Sequence[Path], violation: str,
+) -> str:
+    """Explain linked write targets without allocating an already linked caller."""
+    reason = f"{violation}. Native edits are blocked in this checkout."
+    aliases = [
+        (target, target.resolve()) for target in dict.fromkeys(targets)
+        if Path(os.path.abspath(target)) != target.resolve()
+    ]
+    if not aliases:
+        return reason
+    context = " ".join(
+        f"Write target '{target}' resolves to '{resolved}'."
+        for target, resolved in aliases
+    )
+    try:
+        caller_root = repository_root(cwd)
+        existing_session = (
+            is_linked_worktree(caller_root)
+            and is_canonical_linked_worktree(caller_root)
+            and primary_worktree_root(caller_root) == repo_root
+        )
+    except (WorkflowError, OSError):
+        return f"{reason} {context}"
+    if not existing_session:
+        return f"{reason} {context}"
+    remedies = []
+    for _, resolved in aliases:
+        if resolved.is_relative_to(repo_root):
+            local = caller_root / resolved.relative_to(repo_root)
+            if local.resolve().is_relative_to(caller_root):
+                remedies.append(f"Use the branch-local implementation path '{local}'.")
+    remedy = " ".join(remedies) or "Use a branch-local implementation path in the current worktree."
+    return (
+        "worktree_policy=always: the resolved write targets the integration-only primary checkout. "
+        f"Native edits remain blocked. {context} {remedy}"
+    )
 
 
 def command_guard_hook(cwd: Path) -> int:
@@ -2978,15 +3834,22 @@ def command_guard_hook(cwd: Path) -> int:
         )
         repositories: dict[Path, list[Path]] = {}
         for probe, target in probed_targets:
-            try:
-                repo_root = repository_root(probe)
-            except WorkflowError:
-                # A target outside Git is not this contract's business, but it
-                # must not hide a later target in a protected repository.
-                continue
-            repositories.setdefault(repo_root, [])
-            if target is not None:
-                repositories[repo_root].append(target)
+            # Keep lexical ancestors as well as the resolved destination: a
+            # symlink under a guarded repository must not hide that origin.
+            for ancestor in (probe, *probe.parents):
+                if not may_hold_repository(ancestor):
+                    continue
+                try:
+                    repo_root = repository_root(ancestor)
+                except (WorkflowError, OSError):
+                    continue
+                repositories.setdefault(repo_root, [])
+                if target is not None:
+                    repositories[repo_root].append(target)
+                if target is None or (
+                    ancestor.resolve() == ancestor and target.is_relative_to(repo_root)
+                ):
+                    break
         if not repositories:
             return 0
 
@@ -2994,15 +3857,23 @@ def command_guard_hook(cwd: Path) -> int:
         # one unprotected target may never mask a later atomic target.
         atomic_mode = len(repositories) > 1
         for repo_root, repo_targets in repositories.items():
+            try:
+                scopes = read_primary_maintenance_paths(repo_root)
+            except Exception as exc:
+                print(deny_payload(f"invalid primary maintenance configuration: {exc}"))
+                return 0
+            atomic_mode = atomic_mode or bool(scopes)
             policy = read_worktree_policy(repo_root)
-            violation = worktree_contract_violation(repo_root, policy)
+            violation = worktree_contract_violation(repo_root, policy, repo_targets)
             if violation is not None:
                 print(
                     deny_payload(
-                        f"{violation}. Native edits are blocked in this checkout."
+                        guard_violation_reason(cwd, repo_root, repo_targets, violation)
                     )
                 )
                 return 0
+            if policy == "always" and primary_maintenance_permitted(repo_root, repo_targets):
+                continue
             repo_is_atomic = (
                 read_slot_registry(primary_worktree_root(repo_root)) == "atomic"
             )
@@ -3044,7 +3915,7 @@ def command_guard_hook(cwd: Path) -> int:
                 return 0
             for target_path in repo_targets:
                 try:
-                    relative = target_path.relative_to(repo_root).as_posix()
+                    relative = target_path.resolve().relative_to(repo_root).as_posix()
                 except ValueError:
                     print(
                         deny_payload("write target is outside the claimed task worktree")
@@ -3135,8 +4006,8 @@ def branch_pinning_denial(repo_root: Path, primary: Path) -> str:
     else:
         held = "is parked on a detached HEAD and holds no task"
         finish = (
-            f"Allocate it through `task-start`, run from the primary checkout "
-            f"({primary}), which creates the branch and checks it out here."
+            "On a modifying request, claim this session with `task-start "
+            "--session <name> --base <trunk> --no-launch`; it creates the branch here."
         )
     return (
         f"worktree_policy=always: this session worktree {held}, so it may not "
@@ -3226,7 +4097,9 @@ def command_topology_guard_hook(cwd: Path) -> int:
                 "implementation task sessions may commit but may not change branches, "
                 "worktrees, history topology, tags, or remotes. This session's cwd is a "
                 f"task lane in {primary.name} ({repo_root}), and this command targets "
-                "that repository. Dispatch git-integrator with its session cwd set to "
+                "that repository. Use an explicitly authorized independent reviewer or "
+                "human integration owner selected under the host's routing policy, "
+                "with the integration session cwd set to "
                 f"the target repository's primary checkout ({primary}), which is where "
                 "the integration commands belong; a session holding that repository's "
                 "integration claim is also exempt. To act on a DIFFERENT repository "
@@ -3452,6 +4325,8 @@ def add_selector_argument(parser: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    import argparse
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--cwd",
@@ -3460,14 +4335,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="repository location to inspect (default: current directory)",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers.add_parser("preflight", help="report local workflow settings, checkout state and next step")
+    session_check = subparsers.add_parser("session-check", help="inspect current advisory session identity without writes")
+    session_check.add_argument("--warn-only", action="store_true")
+    session_check.add_argument("--json", dest="json_output", action="store_true")
+    adopt = subparsers.add_parser("task-adopt", help="preview or register an existing advisory session branch")
+    adopt.add_argument("--confirm", action="store_true")
 
-    subparsers.add_parser(
+    check = subparsers.add_parser(
         "check",
         help=(
             "fail in an always-isolated primary checkout or a noncanonical "
             "linked checkout"
         ),
     )
+    check.add_argument("--path", action="append", default=[], help="concrete maintenance path; repeat for every write")
+    check.add_argument("--staged", action="store_true", help="check all paths in the commit index, including both rename endpoints")
     subparsers.add_parser(
         "guard-hook",
         help=(
@@ -3544,7 +4427,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-reseed",
         action="store_false",
         dest="reseed",
-        help="advisory mode only: skip the worktree_seed staleness refresh",
+        help="advisory mode only: do not refresh stale or copy missing worktree_seed paths",
     )
     task_start.add_argument(
         "--no-launch",
@@ -3648,12 +4531,16 @@ def build_parser() -> argparse.ArgumentParser:
     add_selector_argument(task_land)
     task_land.add_argument("--claim")
     task_land.add_argument("--target", help=TARGET_HELP)
+    task_land.add_argument("--maintenance-record", type=Path,
+                           help="use the policy-enabled bounded maintenance exception with pinned evidence")
+    guarded_merge = subparsers.add_parser("merge-guarded", help="merge a reviewed source with canonical board protection")
+    guarded_merge.add_argument("source")
     task_land.add_argument(
         "--verify",
         default=None,
         help=(
-            "post-merge check to run in the primary checkout; atomic mode "
-            "quarantines on failure, while advisory mode leaves recovery manual"
+            "advisory: required candidate check after rebase; atomic: optional "
+            "candidate check; reruns in primary only when the merged tree differs"
         ),
     )
 
@@ -3797,18 +4684,28 @@ def resolved_session_command(args: argparse.Namespace, tail: Sequence[str]) -> l
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    head, session_tail = split_session_command(
-        sys.argv[1:] if argv is None else argv
-    )
-    args = build_parser().parse_args(head)
-    cwd = args.cwd.expanduser().resolve()
+    head, session_tail = split_session_command(sys.argv[1:] if argv is None else argv)
+    hooks = {
+        "guard-hook": command_guard_hook,
+        "topology-guard-hook": command_topology_guard_hook,
+    }
     try:
+        # Runtime dispatch supplies a single fixed hook verb. The full parser
+        # remains available for calls with explicit options, including --cwd.
+        if len(head) == 1 and not session_tail and head[0] in hooks:
+            return hooks[head[0]](Path.cwd().resolve())
+        args = build_parser().parse_args(head)
+        cwd = args.cwd.expanduser().resolve()
+        if args.command == "preflight":
+            return command_preflight(cwd)
+        if args.command == "session-check":
+            return command_session_check(cwd, warn_only=args.warn_only, json_output=args.json_output)
+        if args.command == "task-adopt":
+            return command_task_adopt(cwd, confirm=args.confirm)
         if args.command == "check":
-            return command_check(cwd)
-        if args.command == "guard-hook":
-            return command_guard_hook(cwd)
-        if args.command == "topology-guard-hook":
-            return command_topology_guard_hook(cwd)
+            return command_check(cwd, paths=args.path, staged=args.staged)
+        if args.command in hooks:
+            return hooks[args.command](cwd)
         if args.command == "scope-backstop-hook":
             return command_scope_backstop_hook(cwd)
         if args.command == "lane-banner-hook":
@@ -3884,6 +4781,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 target=args.target,
                 reason=args.reason,
             )
+        if args.command == "merge-guarded":
+            primary = require_primary_checkout(repository_root(cwd))
+            merged = merge_with_board_guard(primary, args.source)
+            print(merged.stdout, end="")
+            if merged.stderr:
+                print(merged.stderr, file=sys.stderr, end="")
+            return merged.returncode
         if args.command == "task-land":
             return command_task_land(
                 cwd=cwd,
@@ -3891,6 +4795,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 claim=args.claim,
                 target=args.target,
                 verify=args.verify,
+                maintenance_record=args.maintenance_record,
             )
         if args.command == "integration-recover":
             return command_integration_recover(
@@ -3940,10 +4845,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not session_command:
             raise WorkflowError("start requires a command after --")
         return subprocess.run(session_command, cwd=target, check=False).returncode
-    except (WorkflowError, RegistryError) as exc:
+    except (WorkflowError, RegistryError, ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
 
+def use_utf8_streams() -> None:
+    """Read and print UTF-8, as Git and the agent runtimes do, whatever the locale."""
+    for stream, errors in (
+        (sys.stdin, "surrogateescape"), (sys.stdout, "backslashreplace"), (sys.stderr, "backslashreplace"),
+    ):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=errors)
+
+
 if __name__ == "__main__":
+    use_utf8_streams()
     sys.exit(main())

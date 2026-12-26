@@ -1,13 +1,12 @@
 ---
 name: snakemake
 description: >
-  Use when authoring, reviewing, debugging, or migrating Snakemake
-  workflows. Trigger when Snakefile rules, .smk files, workflow/ trees,
-  profiles, configs, rule scripts, environments, CI, ruleorder, expand,
-  wildcards, or DAG dry-runs are involved. Invoke before changing workflow
-  mechanics.
-theme: sci-workflows
-version: v0.6.0
+  Use when authoring, reviewing, debugging or migrating Snakemake workflows.
+  Trigger when Snakefile rules, .smk files, workflow/ trees, profiles, configs,
+  rule scripts, environments, CI, ruleorder, expand, wildcards, or DAG dry-runs
+  appear. Invoke when about to change workflow mechanics.
+theme: workflows
+version: v0.8.0
 ---
 
 # Snakemake Discipline
@@ -19,12 +18,9 @@ Snakemake workflow discipline for rules, wildcards, profiles, configs, schemas, 
 ## Non-Goals
 
 - Use domain skills for hydrology, climate, geospatial, or stochastic validation inside workflow steps.
-- Use `scientific-workflows` for fixture design and generated/artifact boundaries.
-- Use `reproducible-computing` for environment locking and project handoff surfaces.
-- Use `scientific-workflows` for numerical baseline manifests.
-- Treat the role/skill boundary as mechanics versus delivery: workflow roles own implementation; this skill supplies Snakemake rules.
+- Use `scientific-workflows` for fixture design, generated/artifact boundaries, environment locking, project handoff surfaces, and numerical baseline manifests.
 
-Policy skill. Load when a `Snakefile`, `*.smk`, `workflow/`, Snakemake profile, config, rule script, or runner is touched. Guidance combines local audit lessons with the Snakemake 9 stable documentation.
+Run `snakemake --version` before relying on version-dependent behaviour. The stable documentation describes the newest release, and a lock file can sit many minors behind it; behaviour has changed within 9.x (rerun triggers, `update()` failure handling, profile file names, `Job stats` ordering). Guidance here was checked against 9.27.2; a note that names a version holds for that version only. `references/capabilities.md` lists the version floors.
 
 ## Non-negotiables
 
@@ -34,26 +30,26 @@ Policy skill. Load when a `Snakefile`, `*.smk`, `workflow/`, Snakemake profile, 
 - Prefer per-rule `conda:`, `container:`, or wrappers over ambient software assumptions.
 - Put `log:` on every rule that runs a script or shell command; redirect stdout/stderr explicitly.
 - Declare `threads:` and `resources:`; tune runtime values with profiles or `--set-*`, not project config.
-- Avoid `-F` in automated runners. Use real dependencies, sentinels, `--touch`, or `--rerun-incomplete`.
+- Avoid blanket `-F` in automated runners. Use real dependencies or targeted `--forcerun`; use `--rerun-incomplete` for incomplete jobs. `--touch` marks existing outputs current without executing jobs; reserve it for deliberate acceptance of independently verified outputs, with the rationale recorded.
 - CI must run lint, formatting check, and a dry-run against the smallest test config.
 
-## Reference router
+## References
 
 - Layout, config, sample sheets, PEPs, helper placement, path conventions -> `references/layout-config.md`
 - Rule bodies, wildcards, scripts, logs, resources, outputs, retries, checkpoints -> `references/rule-design.md`
 - Environments, containers, storage, modules, wrappers, profiles, runners -> `references/deployment-runners.md`
 - CI, reports, rule graphs, subgraph-boundary probes before a split, unit/integration tests, review checklist -> `references/testing-review.md`
+- Choosing a mechanism the references above do not cover (grouping, caching, plugins, pipes, services, scatter-gather, parameter spaces, storage), checking the version a feature needs, or finding the official page for a detail -> `references/capabilities.md`
 
-Load only the reference needed for the task. For broad reviews or ports from ad-hoc runners, read all four.
+Load only the reference needed for the task. For broad reviews or ports from ad-hoc runners, read the first four.
 
 ## Official docs to check
 
-- Best practices: https://snakemake.readthedocs.io/en/stable/snakefiles/best_practices.html
-- Distribution and reproducibility: https://snakemake.readthedocs.io/en/stable/snakefiles/deployment.html
-- Configuration: https://snakemake.readthedocs.io/en/stable/snakefiles/configuration.html
-- Rules: https://snakemake.readthedocs.io/en/stable/snakefiles/rules.html
-- Modularization: https://snakemake.readthedocs.io/en/stable/snakefiles/modularization.html
-- CLI: https://snakemake.readthedocs.io/en/stable/executing/cli.html
+- Stable documentation, for syntax and options: https://snakemake.readthedocs.io/en/stable/
+- Changelog, for when a behaviour changed: https://snakemake.readthedocs.io/en/stable/project_info/history.html
+- Plugin catalog, for executor, storage, scheduler, logger and report plugins and their options: https://snakemake.github.io/snakemake-plugin-catalog/
+
+`references/capabilities.md` maps each topic to its page. Check a flag against the installed release with `snakemake --help`; when the docs and observed behaviour disagree, the installed package's source decides.
 
 ## When not to use
 
@@ -66,8 +62,10 @@ Load only the reference needed for the task. For broad reviews or ports from ad-
 - Run or specify `snakemake --dry-run` for changed DAG mechanics whenever feasible.
 - Validate config against schema when the workflow has one.
 - Check rule outputs, wildcards, `expand`, and `ruleorder` for ambiguity.
-- Before splitting or extracting part of a workflow, establish the subgraph boundary from a complete dry-run job list — explicit targets, a scratch project directory, and the supposedly-unneeded inputs pointed at paths that do not exist (`references/testing-review.md` § Proving A Subgraph Boundary Before Splitting A Workflow).
-- Confirm any output meant to survive a re-run is flagged `update(...)`, and verify a cache or skip-on-valid path with a forced-rerun before/after count — a dry-run cannot see it (`references/rule-design.md` § Outputs And Failure Semantics).
+- Before splitting a workflow, map the dependencies of its terminal targets in scratch. If checkpoints determine downstream jobs, inspect the expanded DAG for each relevant outcome (`references/testing-review.md` § Proving A Subgraph Boundary Before Splitting A Workflow).
+- Verify retained outputs survive both successful forced reuse and deliberate refusal by comparing presence and bytes; `update(...)` prevents pre-job deletion, and restores the previous file after a failed job only from 9.13.7 (`references/rule-design.md` § Outputs And Failure Semantics).
+- For a rename or refactor, inventory the default Snakefile and every entry point selected by project runners, profiles, or CI, including `-s`/`--snakefile` paths such as `Snakefile_*`. Follow their includes and local modules, search those files for the old name, and dry-run each affected entry point with its usual targets and config.
+- Before claiming a rule rename or comment edit forces no reruns, know what the triggers see: the `code` trigger compares the `shell:` command text and, from 9.11.0, the source of a `run:` body (9.6.2 ignored `run:` bodies); `script:` and notebook files are compared by mtime. `snakemake --list-changes code` lists the outputs whose recorded code differs. Dry-run the same config on the base branch too; staleness the tree already has masks what the branch adds.
 - Confirm per-rule environments or containers match the project convention.
 - Report skipped dry-runs, unresolved missing inputs, environment gaps, and residual risk.
 

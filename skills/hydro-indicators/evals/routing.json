@@ -1,0 +1,24 @@
+[
+  {
+    "id": "direct",
+    "query": "A reservoir operator proposes a new release rule and the river authority must decide whether it harms the downstream flow regime. I have 30 years of daily discharge before regulation and a simulated series under the new rule. Propose a compact, non-redundant set of eflows indicators covering low flow, high-flow pulses and timing, say how to compute each, and how to interpret regime alteration between the two series for the authority's decision.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "A water agency must decide whether to license a new upstream abstraction. Using daily gauge records from before and after a similar scheme on a nearby river, help me choose a small set of hydrologic metrics describing the magnitude, timing, duration, recurrence and rate of change of the flows that matter for fish and riparian vegetation, and explain how the agency should read changes in those metrics when setting licence conditions.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-time-series",
+    "query": "I have already extracted the annual minimum 7-day mean discharge for 1955-2020 at a gauge downstream of a dam built in 1978. Test whether this annual series has a monotonic trend while accounting for serial correlation, check whether there is an abrupt shift around the dam year, and tell me how to report the result and its uncertainty.",
+    "should_trigger": false,
+    "expected_skill": "time-series"
+  },
+  {
+    "id": "neighbour-hydrologic-modeling",
+    "query": "Our calibrated rainfall-runoff model reaches KGE 0.82 on daily discharge, but we plan to use it for low-flow assessment. Compare simulated and observed flow duration curves, especially the segment below Q70, recommend which fit metrics and evaluation periods to report so we can judge whether the model is good enough for low-flow work, and list what would make us reject it.",
+    "should_trigger": false,
+    "expected_skill": "hydrologic-modeling"
+  }
+]

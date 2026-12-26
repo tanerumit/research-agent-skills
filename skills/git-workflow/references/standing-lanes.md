@@ -2,7 +2,7 @@
 
 A **standing lane** is a permanent branch in a permanent worktree, named after a territory of the tree and owning a declared set of paths. Lanes exist so two streams of work never touch the same file, which makes their merge order irrelevant. Load this when setting up lanes, naming one, writing its claim, or resolving who may enter it.
 
-The maintenance contract — resync after landing and before resuming, never auto-land, keep an upstream — lives in `SKILL.md`. This file is how the set is chosen and operated.
+A lane is resynced after landing and before resuming (`branching.md` § Resync rule, `landing-merge.md` § After merge — clean up) and never lands by itself. This file is how the set is chosen and operated.
 
 ## A lane is a territory, not an activity
 
@@ -29,12 +29,7 @@ git log --name-only --format="" -200 <trunk> | grep . | awk -F/ '{print $1"/"$2}
 git log --name-only --format="" -200 <trunk> | grep . | awk -F/ '{print $1}'      | sort | uniq -c | sort -rn
 ```
 
-**Run both.** The two-level form splits a FLAT directory into one row per file,
-so a directory whose files sit directly inside it is scattered across dozens of
-tiny rows and reads as negligible. Measured in one repo: `tests/` appeared as
-≈8 touches in the two-level view and **250 in the top-level view — the
-second-largest stream in the repository**. A lane set drawn from the first
-number alone would have mis-assigned the second-biggest territory in the tree.
+**Run both.** The two-level form splits a FLAT directory into one row per file, so a directory whose files sit directly inside it is scattered across dozens of tiny rows and reads as negligible. Measured in one repo: `tests/` appeared as ≈8 touches in the two-level view and **250 in the top-level view — the second-largest stream in the repository**. A lane set drawn from the first number alone would have mis-assigned the second-biggest territory in the tree.
 
 Then apply four rules:
 
@@ -56,27 +51,20 @@ A lane branches from the **trunk**, not from whatever is checked out:
 
 ```bash
 python <skill>/scripts/worktree-session.py create --task <territory> --type lane --base <trunk>
-git -C <lane-worktree> push -u origin lane/<territory>
 ```
 
-If the launcher rejects `--type lane` (versions before it carried the namespace),
-create it bare and then **sync** — the sync is not optional, it is what applies
-`worktree_seed` and `worktree_link`:
+The lane stays local. `git -C <lane-worktree> push -u origin lane/<territory>` publishes it together with every unpushed trunk commit, so run it only when the owner has authorized that push.
+
+If the launcher rejects `--type lane` (versions before it carried the namespace), create it bare and then **sync** — the sync is not optional, it is what applies `worktree_seed` and `worktree_link`:
 
 ```bash
 git worktree add -b lane/<territory> <workspace>/.worktrees/<repo>/<territory> <trunk>
 python <skill>/scripts/worktree-session.py --cwd <lane-worktree> sync
 ```
 
-A bare `git worktree add` alone yields an unseeded lane: no fixtures, no shared
-agent config, and a suite that skips rather than fails — the false green
-`worktrees.md` describes.
+A bare `git worktree add` alone yields an unseeded lane: no fixtures, no shared agent config, and a suite that skips rather than fails — the false green `worktrees.md` describes.
 
-**Verify the partition over the CLAIMS, not over the diffs.** Right after
-cutting, both lanes equal the trunk, so `comm -12` between their diffs prints
-nothing no matter how badly the claims overlap; reporting that as a pass proves
-nothing. The check with teeth is that every tracked file matches exactly one
-lane:
+**Verify the partition over the CLAIMS, not over the diffs.** Right after cutting, both lanes equal the trunk, so `comm -12` between their diffs prints nothing no matter how badly the claims overlap; reporting that as a pass proves nothing. The check with teeth is that every tracked file matches exactly one lane:
 
 ```bash
 git ls-files | awk '
@@ -85,9 +73,7 @@ git ls-files | awk '
   {print "UNCLAIMED\t"$0}' | sort | uniq -c
 ```
 
-`UNCLAIMED` must be zero, and the globs must be mutually exclusive by
-construction. Keep the diff-based check for later, once the lanes have diverged
-— it is the right ongoing check, just not the setup one.
+`UNCLAIMED` must be zero, and the globs must be mutually exclusive by construction. Keep the diff-based check for later, once the lanes have diverged — it is the right ongoing check, just not the setup one.
 
 ## Routing a task to a lane
 

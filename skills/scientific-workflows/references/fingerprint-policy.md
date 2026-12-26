@@ -1,50 +1,42 @@
 # Fingerprint Policy
 
-Load when designing a baseline manifest, authoring a `check_baseline`-style script, or judging whether an accepted output change was justified. `SKILL.md` § Numerical Baselines carries the decisions; this file carries the mechanics.
+Load after a maintained baseline has been chosen under `SKILL.md` § Numerical Baselines, when designing its checks or judging an update. These methods do not require a manifest for every workflow or a hash for every output.
 
 ## Target scope
 
-- Fingerprint only formal pipeline-end targets (`rule all` for Snakemake, equivalent end nodes for other engines).
-- Skip intermediates, per-realization fan-outs, and anything wrapped in `temp()`. A regression that shifts a final aggregated statistic is the signal worth catching; intermediate drift adds no information beyond what aggregates already capture.
-- Add at most one representative sample from a large fan-out (e.g. one realization of N), and only when interface drift in the fan-out path is a real concern. Default: skip.
-- The manifest is checked into version control next to the pipeline's planning artifacts. It is the contract.
+- Cover the smallest set of decision-relevant outputs that can reveal the stated regression risk. Prefer end targets; include a selected intermediate or realization only when aggregation would hide a consequential failure. Do not enumerate every produced file by default.
+- Reuse existing comparisons and reference results before adding a manifest. If a manifest is needed, version it beside the workflow's existing development artifacts.
+- For stochastic outputs, distinguish a paired seeded realization from a distributional claim; use `testing-policy` for suitable comparisons. Check figures through their plotted data and relevant labels or alignment; file size alone does not validate a figure.
 
-## Per-format fingerprinting
+## Optional fingerprint methods
 
-- **netCDF (`*.nc`).** Open with `xarray`. Drop volatile attributes — `history`, `creation_date`, `Conventions` version strings, software-version stamps, build/run timestamps — *before* fingerprinting. For each variable record `{shape, dtype, count_non_nan, min, max, mean, std}` rounded to a fixed number of significant figures (default 10). Serialize as sorted JSON; store both the JSON and a SHA256 of it for fast diffing.
-- **CSV (`*.csv`).** Normalize line endings (`\r\n` → `\n`) and trim trailing whitespace, then SHA256 the bytes. CSVs are usually deterministic if you control the writer.
-- **Plots (`*.png`, `*.jpg`, `*.svg`, `*.pdf`).** Record `{exists: true, size_bytes: <int>}`; on comparison accept any size within ±10%. Never byte-hash rendered figures — matplotlib, font, and anti-aliasing drift cause false positives, and plots are the weakest regression signal anyway.
-- **JSON / YAML.** Parse, re-serialize sorted, then SHA256. Avoids whitespace and key-order drift.
-- **Other binary formats (Parquet, Zarr, GeoTIFF, HDF5).** Use the format's native reader (pyarrow, xarray, rasterio, h5py), drop volatile metadata, fingerprint values via summary statistics per chunk or variable — same shape as netCDF.
+- **Arrays and scientific tables.** Selected summaries such as shape, valid count, range, mean, and spread can provide cheap regression signals. They cannot detect permutations or incorrect coordinate alignment, even when the summary is hashed. Where that risk matters, check the relevant coordinates, units, ordering, or selected aligned values directly.
+- **Deterministic text or structured data.** Normalized text or sorted parsed JSON/YAML can be compared directly; use a digest only when it simplifies the existing checker.
+- **Binary scientific formats.** Compare meaningful content through the native reader rather than hashing container bytes with volatile timestamps or history attributes.
 
 ## Tolerance policy
 
-- *Same machine, same environment*: fingerprints must match exactly. A mismatch means the pipeline is genuinely nondeterministic — fix the unseeded RNG, threading nondeterminism, or order-dependent reduction before locking the manifest.
-- *Across environment or library changes*: a numerical summary statistic may shift by less than `1e-9` relative — accept as numerical noise and update the manifest. Anything larger requires a written justification checked in alongside the manifest update.
-- *Intentional output changes* (a corrected formula, a deliberate methodology fix): explicitly documented diff with rationale, manifest updated in the same commit.
-- One tolerance per variable where sensitivities differ — a single global tolerance hides regressions in the stable variables.
+Use `testing-policy` § Verify numerical claims independently and its scientific-checks reference to choose tolerances before interpreting a difference. Exact equality fits deterministic identities; numerical tolerances depend on precision, scale, and intended use. An environment change does not automatically make a small difference harmless. Investigate unexplained drift, including possible nondeterminism, and explain material changes before accepting them.
 
 ## Update discipline
 
-- Manifest updates are part of the merge that justifies them. Never silent, never opportunistic ("noticed the manifest was stale, re-recorded it").
-- A diff note (e.g. `baseline-diffs-<change>.md`) accompanies every update beyond the same-machine identity check: which files and variables changed, which statistics, the justification, who approved.
-- Each milestone or merge that touches outputs either preserves the manifest or updates it under these rules. No third path.
+- Update a chosen baseline with the change that explains the new expected result.
+- Record material differences, their explanation, and accepted updates in the existing task, commit, or delivery record. Do not create a separate diff document solely for this policy.
+- Recheck when a change could invalidate the baseline's claim or a required gate calls for it; a milestone or merge alone does not require another run.
 
 ## Helper-script shape
 
-Two subcommands, both required, both explicit, no fallback:
+When a manifest-based helper is needed, keep recording and checking separate and explicit:
 
-- `record` — walk the pipeline's end targets, compute fingerprints, write the manifest. Run on demand by a human, never as a side effect of `check`.
-- `check` — recompute fingerprints from current outputs, diff against the committed manifest, exit non-zero on any mismatch. Print the offending file → variable → statistic so the failure narrows the search immediately. `check` never falls back to `record` when the manifest is missing — missing-manifest is a hard failure.
+- `record` — compute fingerprints for the selected outputs and write the manifest on explicit request, never as a side effect of `check`.
+- `check` — compare current results against the committed reference under the chosen tolerances; fail on an unexplained mismatch or missing required reference. Identify the affected output, variable, and comparison so the failure guides diagnosis.
 
-The script lives next to planning artifacts, not under `tests/`. It is a development gate, not a unit test — pytest runs in seconds, this can take minutes.
+If a dedicated helper is needed, place it according to the project's conventions. Reuse an existing test or comparison command when it already supplies the required check.
 
 ## Anti-patterns
 
-- **Byte-hashing netCDF** — embedded timestamps and history attributes flip the hash on every rerun. Fingerprint values, not bytes.
-- **Byte-hashing plots** — rendering drift, not data drift. Lock the data.
-- **Storing reference netCDFs in git** — bulky, not diffable, needs LFS. Summary fingerprints in JSON are small, diffable, and human-readable on failure.
-- **Tolerance on the same machine** — hides nondeterminism instead of surfacing it.
-- **One global tolerance for the whole manifest** — hides regressions in stable variables.
+- **Hashing every output by default** — maintenance cost without a stated regression risk.
+- **Treating summary equality as scientific equivalence** — alignment and local errors can remain hidden.
+- **Widening a tolerance after a failure without justification** — hides regressions or nondeterminism.
 - **Re-recording the manifest "to make CI green"** — silently accepts the regression. Justify, then update.
 - **`check` auto-recording when the manifest is missing** — the same failure mode in different clothes.

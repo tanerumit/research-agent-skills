@@ -1,6 +1,6 @@
 # hydromt_wflow 1.x — operational gotchas
 
-Four breaking changes in hydromt_wflow 1.x that bite forcing prep, runner config, and downstream validation. None of these are documented prominently upstream; all surface as runtime errors or silent missing data.
+Operational checks for hydromt_wflow 1.x forcing prep, runner config, and downstream validation. Resolve the generated files and configuration rather than inferring behavior from the version alone.
 
 ## Calendar trap — noleap forcing
 
@@ -10,21 +10,15 @@ hydromt_wflow 1.x's `_validate_timespan` runs at `forcing.write()` and compares 
 TypeError: cannot compare cftime.DatetimeNoLeap(...) and datetime.datetime(...) (different calendars)
 ```
 
-Fix in the downscale / forcing-prep script before write:
+Resolve the installed HydroMT/Wflow versions and calendar support first. The exception does not authorize changing the scientific time axis. Retain the source calendar when supported; otherwise route conversion to `python-geospatial` and its `references/spatial-data-checks.md` calendar procedure.
 
-```python
-forcing = mod.forcing.data
-if hasattr(forcing.indexes["time"], "to_datetimeindex"):
-    forcing["time"] = forcing.indexes["time"].to_datetimeindex(time_unit="ns")
-# Then update the toml so wflow's calendar attr matches the netcdf
-mod.setup_config(data={"time.calendar": "standard", ...})
-```
+Converting noleap timestamps to Gregorian datetime values leaves a missing February 29 in leap years; it is not a lossless regular-daily conversion. Choose a target calendar and explicit leap-day policy, then verify step durations, coverage, missing values, and precipitation accumulations across a leap year. Do not merely call `to_datetimeindex()` and relabel the TOML to silence the error.
 
-noleap → standard drops Feb 29 (which doesn't exist in noleap anyway), so the conversion is lossless. The TOML's `time.calendar` must agree with the netcdf's calendar attr or Wflow.jl will warn or error.
+After conversion, make the serialized NetCDF calendar and TOML `time.calendar` agree. This skill owns engine acceptance: confirm the configured forcing period and interval labels, then smoke-run Wflow over the affected calendar boundary. Report scientific conversion checks separately from successful engine execution.
 
 ## `dir_output` defaults to `run_default`
 
-Wflow.jl writes outputs to `<wflow_root>/<dir_output>/<output.csv.path>` where `dir_output` defaults to `run_default`. If a downstream snakemake rule expects flat output paths (e.g. `output_rlz_1_cst_3.csv` directly under `run_climate_experiment/`, not under `run_climate_experiment/run_default/`), set `dir_output: "."` in the TOML — typically via the script that prepares per-realization TOMLs:
+Resolve a relative `dir_output` from the TOML directory, then `output.csv.path` under that anchor. When `dir_output` defaults to `run_default`, a downstream rule expecting a CSV beside the TOML instead finds it in `run_default/`. To write beside the TOML, set `dir_output = "."` through its generator:
 
 ```python
 mod.setup_config(data={
@@ -34,14 +28,18 @@ mod.setup_config(data={
 })
 ```
 
-Wflow.jl will write `<wflow_root>/output_<climate_name>.csv` instead. Fix in the *generator* of the TOML, not the runner — the runner only resolves what the TOML says. The symptom is a `MissingOutputException` from snakemake even though the wflow log shows a clean run; outputs landed one directory deeper than declared.
+Wflow.jl then writes `<toml-directory>/output_<climate_name>.csv`. Fix the TOML generator; changing the runner's working directory does not change this base. A clean Wflow run can still produce a Snakemake `MissingOutputException` when outputs land one directory deeper than declared.
 
-## Outlet naming change
+## Outlet identities and output headers
 
-Two breaking changes around outlets/gauges:
+Inspect the generated outlet map/geometry and the TOML output configuration together:
 
-- `setup_outlets` writes to `staticgeoms/outlets.geojson`, not `staticgeoms/gauges.geojson`. Update snakemake rule outputs accordingly.
-- Outlet station IDs in `output.csv` are now subcatchment IDs (e.g. `130000086`, `1`, `2`, ...). They are NOT contiguous `1..N` like in 0.x. The CSV column also renamed from `Q_gauges` to `Q_outlets`. Validation code that grepped for `Q_gauges` finds nothing; code that assumed `1..N` station numbering breaks. Either embrace the real subcatchment IDs or rebuild a `1..N` station index in the post-processing layer.
+- `setup_outlets` stores an `outlets` geometry; verify its serialized path (commonly `staticgeoms/outlets.geojson`) when declaring workflow outputs.
+- IDs match the subcatchment map when available; otherwise sequential `1..N` IDs are an expected fallback. They need not be noncontiguous. Follow the outlet-identity contract in `hydromt`'s Wflow plugin reference: reconcile generated map IDs, geometry IDs, observations, and output columns before scoring.
+- CSV headers are configurable through `gauge_toml_header` (v1.1.0 default `river_q` for discharge). Read the generated TOML and actual CSV; do not assume `Q_gauges` or `Q_outlets` from the version.
+- Preserve source identities. If a consumer requires remapping, retain an explicit source-to-consumer crosswalk and verify joins; never infer station identity from column order.
+
+Source: [HydroMT-Wflow v1.1.0 `setup_outlets`](https://deltares.github.io/hydromt_wflow/v1.1.0/_modules/hydromt_wflow/wflow_base.html#WflowBaseModel.setup_outlets).
 
 ## Forcing variable naming via CSDMS Standard Names
 

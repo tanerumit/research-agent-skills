@@ -5,8 +5,8 @@ Agent skills and roles for research, scientific computing, and repository toolin
 
 ## Contents
 
-- `skills/` — 52 skills
-- `agents/` — 21 roles
+- `skills/` — 46 skills
+- `agents/` — 14 roles
 
 ## Start here
 
@@ -17,7 +17,7 @@ files together.
 
 | Task | Entry point |
 |---|---|
-| Get feedback on a draft without rewriting it | [Writing feedback and revision](skills/writing-feedback-revision/SKILL.md) |
+| Get feedback on a draft without rewriting it | [Writing revision](skills/writing-revision/SKILL.md) |
 | Assess the evidence behind a scientific claim | [Claim evaluation](skills/claim-evaluation/SKILL.md) |
 | Critique assumptions in a proposal or plan | [Critical thinker](agents/critical-thinker.md), with [claim evaluation](skills/claim-evaluation/SKILL.md) |
 
@@ -27,7 +27,7 @@ Open this collection in an assistant that can read local files. Give it a
 Markdown draft and an explicit task, for example:
 
 ```text
-Read skills/writing-feedback-revision/SKILL.md and the supporting references
+Read skills/writing-revision/SKILL.md and the supporting references
 it requires for feedback-only mode. Review draft.md for a research audience.
 Use ignore-history mode. Focus on clarity, argument structure, and whether
 claims are supported by the supplied text. Return feedback only; do not edit
@@ -93,7 +93,7 @@ shape, not an instruction to create an account or connect a remote.
 ## Dependencies
 
 A role can be used only when every binding applicable to the task is
-available. The tables below list declared role bindings and detected
+available. The tables below list declared role bindings, handoffs and detected
 unavailable prose references. They are not a transitive dependency list;
 follow each selected skill's conditional instructions as well.
 
@@ -105,42 +105,45 @@ or install the dependency.
 
 | Dependency | Used by published roles | Recorded source |
 |---|---|---|
-| `cli` | [`cli-tool-designer`](agents/cli-tool-designer.md), [`r-developer`](agents/r-developer.md) | [source](https://github.com/posit-dev/skills/tree/3c7bf42/r-lib/cli) |
-| `defuddle` | [`obsidian-vault-manager`](agents/obsidian-vault-manager.md) | [source](https://github.com/kepano/obsidian-skills/tree/a1dc48e/skills/defuddle) |
-| `docx` | [`academic-writer`](agents/academic-writer.md), [`policy-brief-writer`](agents/policy-brief-writer.md), [`research-proposal-writer`](agents/research-proposal-writer.md), [`systematic-reviewer`](agents/systematic-reviewer.md), [`technical-writer`](agents/technical-writer.md) | [source](https://github.com/anthropics/skills/tree/9d2f1ae/skills/docx) |
-| `hook-development` | [`python-engineer`](agents/python-engineer.md) | [source](https://github.com/Galaxy-Dawn/claude-scholar/tree/2f7766f/skills/hook-development) |
-| `json-canvas` | [`obsidian-vault-manager`](agents/obsidian-vault-manager.md) | [source](https://github.com/kepano/obsidian-skills/tree/a1dc48e/skills/json-canvas) |
-| `markdown-mermaid-writing` | [`api-documenter`](agents/api-documenter.md), [`dataviz-designer`](agents/dataviz-designer.md), [`obsidian-vault-manager`](agents/obsidian-vault-manager.md), [`technical-writer`](agents/technical-writer.md) | [source](https://github.com/K-Dense-AI/scientific-agent-skills/tree/fc0b9f6/skills/markdown-mermaid-writing) |
-| `markitdown` | [`obsidian-vault-manager`](agents/obsidian-vault-manager.md) | [source](https://github.com/K-Dense-AI/scientific-agent-skills/tree/fc0b9f6/skills/markitdown) |
-| `obsidian-bases` | [`obsidian-vault-manager`](agents/obsidian-vault-manager.md) | [source](https://github.com/kepano/obsidian-skills/tree/a1dc48e/skills/obsidian-bases) |
-| `obsidian-cli` | [`obsidian-vault-manager`](agents/obsidian-vault-manager.md) | [source](https://github.com/kepano/obsidian-skills/tree/a1dc48e/skills/obsidian-cli) |
-| `obsidian-markdown` | [`obsidian-vault-manager`](agents/obsidian-vault-manager.md) | [source](https://github.com/kepano/obsidian-skills/tree/a1dc48e/skills/obsidian-markdown) |
-| `pdf` | [`policy-brief-writer`](agents/policy-brief-writer.md), [`research-proposal-writer`](agents/research-proposal-writer.md), [`technical-writer`](agents/technical-writer.md) | [source](https://github.com/anthropics/skills/tree/9d2f1ae/skills/pdf) |
+| `diagram-design` | [`dataviz-designer`](agents/dataviz-designer.md) | [source](https://github.com/tanerumit/diagram-design/tree/9030616/skills/diagram-design) |
+| `docx` | [`academic-reviewer`](agents/academic-reviewer.md), [`academic-writer`](agents/academic-writer.md), [`technical-writer`](agents/technical-writer.md) | [source](https://github.com/anthropics/skills/tree/1780c5e/skills/docx) |
+| `markdown-mermaid-writing` | [`dataviz-designer`](agents/dataviz-designer.md), [`obsidian-specialist`](agents/obsidian-specialist.md), [`technical-writer`](agents/technical-writer.md) | [source](https://github.com/K-Dense-AI/scientific-agent-skills/tree/2d2065f/skills/markdown-mermaid-writing) |
+| `markitdown` | [`obsidian-specialist`](agents/obsidian-specialist.md) | [source](https://github.com/K-Dense-AI/scientific-agent-skills/tree/2d2065f/skills/markitdown) |
+| `obsidian-cli` | [`obsidian-specialist`](agents/obsidian-specialist.md) | [source](https://github.com/kepano/obsidian-skills/tree/3981277/plugins/obsidian/skills/obsidian-cli) |
+| `obsidian-markdown` | [`obsidian-specialist`](agents/obsidian-specialist.md) | [source](https://github.com/kepano/obsidian-skills/tree/3981277/plugins/obsidian/skills/obsidian-markdown) |
+| `pdf` | [`academic-reviewer`](agents/academic-reviewer.md), [`academic-writer`](agents/academic-writer.md), [`technical-writer`](agents/technical-writer.md) | [source](https://github.com/anthropics/skills/tree/1780c5e/skills/pdf) |
 | `plotly` | [`dataviz-designer`](agents/dataviz-designer.md) | [source](https://github.com/Microck/ordinary-claude-skills/tree/1056d29/skills_all/plotly) |
-| `pptx` | [`presentation-designer`](agents/presentation-designer.md) | [source](https://github.com/anthropics/skills/tree/9d2f1ae/skills/pptx) |
-| `pyzotero` | [`systematic-reviewer`](agents/systematic-reviewer.md) | [source](https://github.com/K-Dense-AI/scientific-agent-skills/tree/fc0b9f6/skills/pyzotero) |
-| `r-oop` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/ab604/claude-code-r-skills/tree/eff3fe3/.claude/skills/r-oop) |
-| `r-package-development` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/posit-dev/skills/tree/3c7bf42/r-lib/r-package-development) |
-| `r-performance` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/ab604/claude-code-r-skills/tree/eff3fe3/.claude/skills/r-performance) |
-| `revealjs` | [`presentation-designer`](agents/presentation-designer.md) | [source](https://github.com/ryanbbrown/revealjs-skill/tree/d0ccd34/skills/revealjs) |
-| `rlang-patterns` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/ab604/claude-code-r-skills/tree/eff3fe3/.claude/skills/rlang-patterns) |
-| `seaborn` | [`dataviz-designer`](agents/dataviz-designer.md) | [source](https://github.com/K-Dense-AI/scientific-agent-skills/tree/fc0b9f6/skills/seaborn) |
-| `testing-r-packages` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/posit-dev/skills/tree/3c7bf42/r-lib/testing-r-packages) |
-| `theme-factory` | [`presentation-designer`](agents/presentation-designer.md) | [source](https://github.com/anthropics/skills/tree/9d2f1ae/skills/theme-factory) |
-| `tidyverse-patterns` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/ab604/claude-code-r-skills/tree/eff3fe3/.claude/skills/tidyverse-patterns) |
-| `zarr-python` | [`geospatial-data-analyst`](agents/geospatial-data-analyst.md) | [source](https://github.com/K-Dense-AI/scientific-agent-skills/tree/fc0b9f6/skills/zarr-python) |
+| `pptx` | [`presentation-designer`](agents/presentation-designer.md) | [source](https://github.com/anthropics/skills/tree/1780c5e/skills/pptx) |
+| `r-oop` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/ab604/claude-code-r-skills/tree/529de4f/.claude/skills/r-oop) |
+| `r-performance` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/ab604/claude-code-r-skills/tree/529de4f/.claude/skills/r-performance) |
+| `rlang-patterns` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/ab604/claude-code-r-skills/tree/529de4f/.claude/skills/rlang-patterns) |
+| `theme-factory` | [`presentation-designer`](agents/presentation-designer.md) | [source](https://github.com/anthropics/skills/tree/1780c5e/skills/theme-factory) |
+| `tidyverse-patterns` | [`r-developer`](agents/r-developer.md) | [source](https://github.com/ab604/claude-code-r-skills/tree/529de4f/.claude/skills/tidyverse-patterns) |
+| `zarr-python` | [`geospatial-analyst`](agents/geospatial-analyst.md) | [source](https://github.com/K-Dense-AI/scientific-agent-skills/tree/2d2065f/skills/zarr-python) |
 
-### Held role bindings
+### Held artifacts
 
-These skills are not included here. A role is incomplete for a task whose
-applicable binding appears below unless you supply a reviewed equivalent
-and adapt the binding explicitly.
+These skills and roles are not included here. A role is incomplete for a
+task whose applicable binding or handoff appears below unless you supply a reviewed
+equivalent and adapt the binding explicitly.
 
-| Dependency | Used by published roles | Availability |
+| Dependency | Referenced by | Availability |
 |---|---|---|
-| `abcd-model` | [`model-builder`](agents/model-builder.md) | Not included: held (its backing-article pointers still need rewriting); bound by model-builder for monthly water-balance work |
-| `brain-source-promotion` | [`obsidian-vault-manager`](agents/obsidian-vault-manager.md) | Not included: held (it is this repo's `_raw/` -> `sources/` pipeline); named by obsidian-vault-manager as a non-goal boundary |
-| `citation-management` | [`academic-reviewer`](agents/academic-reviewer.md), [`academic-writer`](agents/academic-writer.md), [`research-proposal-writer`](agents/research-proposal-writer.md), [`systematic-reviewer`](agents/systematic-reviewer.md) | Not included: held (it drives this repo's Zotero helper scripts); bound by the four research-writing roles for bibliography work |
+| `academic-researcher` | [`academic-reviewer`](agents/academic-reviewer.md), [`academic-writer`](agents/academic-writer.md), [`obsidian-specialist`](agents/obsidian-specialist.md), [`technical-writer`](agents/technical-writer.md) | Not included: held (it curates into this repo's `00-inbox/clips/` via brain Zotero scripts); named by the research and review roles as the exploratory-mapping lane |
+| `agent-system` | named in published prose | Not included: held (it is this repo's manifest, theme, and activation wiring); named by the project and skill authoring skills as the wiring boundary they stop at |
+| `analytical-dashboards` | [`dataviz-designer`](agents/dataviz-designer.md) | Not included: held (pending public-distribution review after localization); bound by dataviz-designer for portable HTML dashboards with embedded data |
+| `artifact-auditor` | named in published prose | Not included: held (it runs this repo's `role-maintenance` scorer); named by role-design as the pre-activation audit step |
+| `citation-management` | [`academic-reviewer`](agents/academic-reviewer.md), [`academic-writer`](agents/academic-writer.md), [`technical-writer`](agents/technical-writer.md) | Not included: held (it drives this repo's Zotero helper scripts); bound by the four research-writing roles for bibliography work |
+| `qgis` | [`dataviz-designer`](agents/dataviz-designer.md), [`geospatial-analyst`](agents/geospatial-analyst.md) | Not included: held (its lean-start lessons log is still growing from use); bound by geospatial-analyst for PyQGIS, Processing, and qgis_process work |
+| `role-maintenance` | named in published prose | Not included: held (it scores this repo's role portfolio and writes `dashboards/`); named by role-design as its scoring counterpart |
+| `skill-maintenance` | named in published prose | Not included: held (it scores this repo's skill portfolio and writes `dashboards/`); named across published skills as the scoring and maintenance counterpart to authoring |
+| `source-fetching` | [`obsidian-specialist`](agents/obsidian-specialist.md) | Not included: held (it drives this repository's source intake helpers); bound by obsidian-specialist |
+| `source-promotion` | [`obsidian-specialist`](agents/obsidian-specialist.md) | Not included: held (it is this repo's `00-inbox/clips/` -> `10-sources/` pipeline); named by obsidian-specialist as a non-goal boundary |
+| `technical-researcher` | [`academic-reviewer`](agents/academic-reviewer.md), [`obsidian-specialist`](agents/obsidian-specialist.md) | Not included: held (its curation mode depends on Brain archive helpers); a research handoff for academic-reviewer |
+| `tooling-engineer` | [`technical-writer`](agents/technical-writer.md) | Not included: held (it wires this repo's `config/ai/` runtime adapters); named by the engineering roles as the machine-facing tooling boundary |
+| `wiki-author` | [`academic-writer`](agents/academic-writer.md), [`obsidian-specialist`](agents/obsidian-specialist.md), [`technical-writer`](agents/technical-writer.md) | Not included: held (it writes this repository's notes and wiki); a handoff from writing and vault-management roles |
+| `zotero-library` | named in published prose | Not included: held (it drives this repository's Zotero write helpers and local authorization); bound by academic-researcher for library changes |
+| `zotero-research` | [`academic-writer`](agents/academic-writer.md), [`obsidian-specialist`](agents/obsidian-specialist.md) | Not included: held (it uses shared infrastructure helpers and Brain evidence conventions); bound by research-writing and vault-management roles |
 
 ### Conditional maintenance references
 
@@ -148,10 +151,6 @@ These prose-only references concern maintaining or auditing artifacts. They usua
 
 | Reference | Mentioned by |
 |---|---|
-| `brain-agent-system` | [`agent-routing`](skills/agent-routing/SKILL.md), [`bug-diagnosis`](skills/bug-diagnosis/SKILL.md), [`claim-evaluation`](skills/claim-evaluation/SKILL.md), [`design-review-loop`](skills/design-review-loop/SKILL.md), [`obsidian-dashboards`](skills/obsidian-dashboards/SKILL.md), [`project-reference-docs`](skills/project-reference-docs/SKILL.md), [`project-system`](skills/project-system/SKILL.md), [`python-plotting`](skills/python-plotting/SKILL.md), [`scientific-exploration`](skills/scientific-exploration/SKILL.md), [`scientific-slides`](skills/scientific-slides/SKILL.md), [`scientific-writing`](skills/scientific-writing/SKILL.md), [`workflow-driver`](skills/workflow-driver/SKILL.md) |
-| `role-auditor` | [`critical-thinker`](agents/critical-thinker.md) |
-| `role-maintenance` | [`agent-routing`](skills/agent-routing/SKILL.md), [`critical-thinker`](agents/critical-thinker.md), [`role-design`](skills/role-design/SKILL.md), [`workflow-driver`](skills/workflow-driver/SKILL.md) |
-| `skill-maintenance` | [`bug-diagnosis`](skills/bug-diagnosis/SKILL.md), [`cartographic-figures`](skills/cartographic-figures/SKILL.md), [`claim-evaluation`](skills/claim-evaluation/SKILL.md), [`climate-stress-testing`](skills/climate-stress-testing/SKILL.md), [`console-formatting`](skills/console-formatting/SKILL.md), [`data-visualization`](skills/data-visualization/SKILL.md), [`design-audit`](skills/design-audit/SKILL.md), [`design-document`](skills/design-document/SKILL.md), [`design-review-loop`](skills/design-review-loop/SKILL.md), [`design-scoping`](skills/design-scoping/SKILL.md), [`excalidraw`](skills/excalidraw/SKILL.md), [`hydro-indicators`](skills/hydro-indicators/SKILL.md), [`hydromt-wflow`](skills/hydromt-wflow/SKILL.md), [`literature-review`](skills/literature-review/SKILL.md), [`pixi-env`](skills/pixi-env/SKILL.md), [`project-reference-docs`](skills/project-reference-docs/SKILL.md), [`project-system`](skills/project-system/SKILL.md), [`python-plotting`](skills/python-plotting/SKILL.md), [`quarto`](skills/quarto/SKILL.md), [`scientific-exploration`](skills/scientific-exploration/SKILL.md), [`scientific-slides`](skills/scientific-slides/SKILL.md), [`scientific-writing`](skills/scientific-writing/SKILL.md), [`skill-design`](skills/skill-design/SKILL.md), [`technical-readme`](skills/technical-readme/SKILL.md), [`testing-policy`](skills/testing-policy/SKILL.md), [`tutorial-authoring`](skills/tutorial-authoring/SKILL.md), [`workflow-driver`](skills/workflow-driver/SKILL.md), [`writing-feedback-revision`](skills/writing-feedback-revision/SKILL.md) |
 
 ### Operational prose references
 
@@ -159,8 +158,9 @@ These names appear only in prose as scope boundaries or handoff advice. The refe
 
 | Reference | Mentioned by |
 |---|---|
-| `academic-researcher` | [`academic-reviewer`](agents/academic-reviewer.md), [`academic-writer`](agents/academic-writer.md), [`research-proposal-writer`](agents/research-proposal-writer.md), [`systematic-reviewer`](agents/systematic-reviewer.md) |
-| `tooling-engineer` | [`python-engineer`](agents/python-engineer.md) |
+| `agent-architect` | [`critical-thinker`](agents/critical-thinker.md), [`role-design`](skills/role-design/SKILL.md) |
+| `frontend-designer` | [`data-visualization`](skills/data-visualization/SKILL.md), [`dataviz-designer`](agents/dataviz-designer.md) |
+| `herdr-local` | [`agent-routing`](skills/agent-routing/SKILL.md) |
 
 ## How this repo is produced
 

@@ -9,7 +9,7 @@ IMRaD — introduction, methods, results, discussion — is the dominant macro-s
 - **Empirical paper** — the plain IMRaD core.
 - **Combined results-and-discussion** — when interpretation is inseparable from each result; common in modeling papers where each experiment is read and judged in turn.
 - **Separate conclusions section** — an added short section that restates the contribution and its implications beyond the discussion.
-- **Review paper** — a thematic structure rather than IMRaD; here a PRISMA flow diagram is an optional pointer, and the systematic-search machinery belongs to `literature-review`, not to this skill.
+- **Review paper** — a thematic structure rather than IMRaD, following `section-playbook.md` § Review article; here a PRISMA flow diagram is an optional pointer, and the systematic-search machinery belongs to `literature-review`, not to this skill.
 - **Methods/tool paper** — foregrounds the method or software, often with a worked application standing in for a results section.
 
 For a climate-water manuscript, the modeling paper (a stress-test, a projection ensemble, an adaptation appraisal) most often takes the combined results-and-discussion form, with the exposure/experiment design in methods and each scenario read as it is presented.

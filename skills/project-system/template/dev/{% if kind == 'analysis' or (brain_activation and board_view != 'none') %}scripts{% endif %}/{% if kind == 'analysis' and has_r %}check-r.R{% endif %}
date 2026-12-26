@@ -1,0 +1,6 @@
+# Parse analysis and developer R scripts without executing them.
+files <- unlist(lapply(c("scripts/r", "dev/scripts"), function(path) {
+  list.files(path, pattern = "[.]R$", recursive = TRUE, full.names = TRUE, ignore.case = TRUE)
+}), use.names = FALSE)
+invisible(lapply(files, function(path) parse(file = path)))
+cat("Parsed", length(files), "R script(s); syntax OK.\n")

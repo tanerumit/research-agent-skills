@@ -1,11 +1,35 @@
 # Python Validation
 
-## Minimum Checks
+## Available Checks
 
-- Compile every touched Python module with `py_compile`.
-- Run matching pytest files when they exist.
-- Run configured type checks such as `mypy` or `pyright` when present.
-- Run configured lint checks such as `ruff` when present.
+Select from these with `testing-policy` and repository requirements; their presence is not a mandate to run every tool. Include relevant consumer tests even when their files are unchanged.
+
+- Compile every touched Python module: `python -m py_compile <touched_file>.py`.
+- Run matching pytest files when they exist: `pytest <test_path> -x -q`.
+- Run configured type checks such as `mypy` or `pyright` when present: `mypy <touched_file>.py`.
+- Run configured lint checks such as `ruff` when present: `ruff check <touched_file>.py`.
+
+## Review checks
+
+- **Message tables.** For a table that maps conditions to user-facing messages, check that its test is parametrized over the table, not over hand-picked rows. An unreachable row is invisible to every gate, because the coarse check that shadows it is itself correct (see § Testing guidance).
+- **Enumerated sets.** For a script that operates on an enumerated set of files, symbols, or tokens, check that the set is derived from the code that emits or consumes them, not hand-listed, and that the derived set is asserted against the checker that will verify the result. A hand-written list and a checker that share a blind spot agree with each other, so the omitted case passes silently.
+
+## Diagnosing a failure
+
+Use the shortest investigation that isolates the cause; an obvious error needs no ceremony.
+
+- **Confirm the symptom.** Reproduce the reported failure, not a nearby one, with the smallest practical trigger: an existing failing test first.
+- **Probe to discriminate.** When several causes remain plausible, choose the probe whose outcomes differ between them, and change one thing at a time. Check data, dependencies, configuration, and the environment as causes, not only the code.
+- **Check the actual failure.** A wrong result needs an expected value or an invariant; a clean exit or a matching error message does not establish the cause.
+- **Stay in the assigned mode.** In review-only work, return the cause, the evidence, and the proposed repair without editing.
+- **No reproduction means provisional.** A candidate fix that cannot be exercised is a hypothesis. State the observation or access that would settle it.
+- **Intermittent failures.** Compare failure counts over repeated trials before and after the fix under similar conditions. One clean run proves nothing.
+- **Slowdowns.** Measure before optimizing, on the same workload and environment, with repeated timings when they are noisy. Diagnose on a smaller case and verify on the original.
+- **Clean up.** Remove temporary instrumentation and probes once the cause is established.
+
+`testing-policy` decides whether the reproducing check becomes a permanent test.
+
+Commands: `python -m pdb script.py` to step through an exception; `pytest -x -vv <test>` to narrow a failing test; `python -m cProfile -s cumtime script.py` to profile. Walk a traceback from the exception to the first frame in owned code, then inspect the inputs and state upstream of it.
 
 ## Report Surface
 
@@ -16,15 +40,17 @@
 ## Testing guidance
 
 
-Everything below applies **once `testing-policy` has authorized a test at all** — it owns whether one is warranted and how many. This section only says what a test should assert and how it should be written once one is on the budget.
+`testing-policy` selects the coverage needed. This section describes how to write useful tests; prefer existing coverage and add cases for meaningful uncovered behavior.
 
 - Use **`pytest`** as the standard. `unittest.TestCase` only when the project already commits to it.
 - Test **behavior**, not implementation trivia. Prefer public contracts over private helpers.
 - Use **`@pytest.mark.parametrize`** for input/output tables. Don't write five near-identical test functions.
 - Use **fixtures** for shared setup. Keep fixtures local to the test file unless multiple test files need them, then move to `conftest.py`.
 - **Deterministic by default.** Explicit seeds for stochastic code; no timing-sensitive assertions; no environment-dependent paths.
-- **A test that spawns a tool subprocess neutralizes the ambient variables that tool reads.** `git` honors `GIT_DIR`, `GIT_INDEX_FILE`, `GIT_WORK_TREE`, and friends; a Git hook exports them, so a suite run from `pre-commit` redirects every `git` call a test makes in its own `tmp_path` repository at the real repository and fails in ways no standalone run reproduces. Scrub them once in `conftest.py` (`os.environ.pop`), not per call; the same applies to `PYTHON*`, proxy, and locale variables for other tools. A test that passes standalone but fails inside a hook gate is this defect until proven otherwise.
+- **Isolate only environment state that interferes with the test's contract.** For a subprocess operating on a fixture repository, inherited `GIT_DIR`, `GIT_INDEX_FILE`, or `GIT_WORK_TREE` can redirect Git to another repository. Remove interfering variables in a subprocess-specific `env` copy, or use a scoped `monkeypatch` fixture that restores them. Preserve variables being tested, including Python, proxy, and locale settings; avoid process-wide deletion at `conftest.py` import. Investigate environment contamination as one hypothesis for a hook-only failure, alongside candidate and invocation differences.
 - Cover, **within the budget**: input validation; `None` / empty / boundary cases; return structure (type, length, keys); explicit error paths via `pytest.raises`. This is a menu of what a test can assert, not a quota to fill — one strong test beats four shallow ones.
+- **Materialize the candidate the check claims to test.** Identify whether a fixture represents a named commit, the staged index, or the working tree. Git-object exports test the selected object, which may intentionally be historical; they do not automatically include pending changes. For a staged-change gate, use index content rather than unstaged working-tree edits. For a working-tree check, include its relevant additions, modifications, and deletions. Verify the fixture's resulting content and record the candidate source. Rebuild transformed outputs from that candidate; overlay only verbatim copies when an overlay is needed.
+- **Verify lazy imports in a fresh process across relevant saved states.** When removing a dependency from startup or metadata checks, exercise the public entry point in a clean subprocess with imports of that dependency and its submodules blocked. Cover a new/uninitialized state and relevant retained/resumed states: reading existing records can reach imports absent from a first run. Assert that the dependency remains unloaded and that the downstream consumer still loads and validates it when needed. Warm-process tests and startup timing alone do not establish this boundary.
 - Group tests by function or function family. One `test_*.py` per source module is the default.
 - **A guard test asserts on the declaration, not on the file's text.** A test that pins a cross-file contract by checking a literal appears *somewhere* in a file — `assert "a/b.json" in path.read_text()` — is satisfied by a **comment**, including the comment that records the contract's removal. It then keeps passing after the thing it guards is deleted, and inverts into a tripwire against cleaning up the stale prose. Parse the structure, or assert the value the code actually resolves. Where only a text check is available, exclude comment lines:
 
@@ -72,4 +98,4 @@ Everything below applies **once `testing-policy` has authorized a test at all** 
 ## Automated enforcement
 
 
-When a project ships `ruff` or `mypy` configs, run them as part of validation. The brain does not impose a fixed config — defer to the project's `pyproject.toml`. If a project lacks any linter config, suggest adding `ruff` (formatter + linter in one tool) before adding bespoke style enforcement.
+When a project ships `ruff` or `mypy` configs, those are the tools to use whenever `testing-policy` selects a lint or type check; do not substitute another. The brain does not impose a fixed config — defer to the project's `pyproject.toml`. If a project lacks any linter config, suggest adding `ruff` (formatter + linter in one tool) before adding bespoke style enforcement.

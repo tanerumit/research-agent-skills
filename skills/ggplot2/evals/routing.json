@@ -1,0 +1,24 @@
+[
+  {
+    "id": "direct",
+    "query": "Write ggplot code for monthly mean discharge by catchment: facet by catchment, add a ribbon for the interquartile range, use a viridis scale for the decade, put a shared legend at the bottom with patchwork beside a summary panel, apply a clean theme_ suited to a journal, and ggsave it at 170 mm wide. The data are a long data frame with columns catchment, month, decade, q25, q50 and q75.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "Using R, produce a publication figure of annual maximum river levels for eight stations as small multiples. Each panel needs a smoothed long-term line, the three largest years labelled without the labels overlapping, and consistent axes across panels. Save it as a high-resolution file sized for a two-column journal page. The data are a data frame with columns station, year and max_level.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-data-visualization",
+    "query": "My R figure for a climate stress test plots water-supply reliability against changes in mean precipitation and temperature as 400 scatter points coloured by reliability, and reviewers find it hard to read. Decide which figure form should replace it, such as a response surface with contours or a binned heatmap, how to choose the colour classes, and how to mark the 90% reliability threshold and the climate projections on it. Justify the design.",
+    "should_trigger": false,
+    "expected_skill": "data-visualization"
+  },
+  {
+    "id": "neighbour-python-plotting",
+    "query": "I would normally build this with facets in R, but this project's pipeline is Python. Make a two-panel figure of observed and simulated hydrographs for 2015-2020 with a shared legend, a common date axis showing years, and panel letters, exported as a PDF at 180 mm wide for a paper. The data are in a CSV with columns date, observed and simulated for each of two gauges.",
+    "should_trigger": false,
+    "expected_skill": "python-plotting"
+  }
+]

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -27,7 +28,7 @@ def run(
         check=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
     )
 
 
@@ -38,8 +39,16 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         check=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
     )
+
+
+@pytest.fixture(autouse=True)
+def isolate_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Git hooks export repository variables that must not leak into fixtures."""
+    names = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True)
+    for name in names.splitlines():
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture()
@@ -59,6 +68,36 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
+def test_preflight_reports_alias_override_and_isolation_step(repo: Path) -> None:
+    (repo / ".git-workflow.yml").write_text(
+        "mode: lite\nworktree_policy: always\nisolation_landing: approval\nauto_push: true\n",
+        encoding="utf-8",
+    )
+    before = git(repo, "status", "--porcelain").stdout
+
+    result = run(["preflight"], cwd=repo)
+
+    assert result.returncode == 0, result.stderr
+    assert "Checkout: primary | branch=main | trunk=main" in result.stdout
+    assert "mode=trunk | worktree_policy=always | isolation_landing=approval | auto_push=true" in result.stdout
+    assert " M .git-workflow.yml" in result.stdout
+    assert "Next: Use an isolated worktree before editing." in result.stdout
+    assert git(repo, "status", "--porcelain").stdout == before
+
+
+def test_preflight_uses_local_master_in_an_unconfigured_repository(repo: Path) -> None:
+    git(repo, "branch", "-m", "master")
+    git(repo, "rm", ".git-workflow.yml")
+    git(repo, "commit", "-m", "test: remove local configuration")
+
+    result = run(["preflight"], cwd=repo)
+
+    assert result.returncode == 0, result.stderr
+    assert "Checkout: primary | branch=master | trunk=master" in result.stdout
+    assert "mode=branch | worktree_policy=concurrent | isolation_landing=approval | auto_push=false" in result.stdout
+    assert "Working tree: clean" in result.stdout
+
+
 def test_check_blocks_primary_checkout_under_always_policy(repo: Path) -> None:
     result = run(["check"], cwd=repo)
     assert result.returncode == 2
@@ -71,6 +110,154 @@ def test_concurrent_policy_allows_primary_checkout(repo: Path) -> None:
         encoding="utf-8",
     )
     assert run(["check"], cwd=repo).returncode == 0
+
+
+@pytest.mark.parametrize("path,allowed", [
+    ("dev/tasks/t-1.md", True), ("dev/TODO.md", True), ("dev/LOG.md", True),
+    ("dev-other/note.md", False), ("README.md", False),
+    ("dev/../outside.md", False),
+])
+def test_primary_maintenance_paths(repo: Path, path: str, allowed: bool) -> None:
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\n")
+    payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": path}})
+    result = run(["guard-hook"], cwd=repo, input_text=payload)
+    assert (not result.stdout) == allowed
+    assert (run(["check", "--path", path], cwd=repo).returncode == 0) == allowed
+
+
+def test_primary_maintenance_banner_and_mixed_rename(repo: Path) -> None:
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\n")
+    banner = run(["lane-banner-hook", "--current"], cwd=repo)
+    assert "Direct maintenance under dev/ is permitted" in banner.stdout
+    for source, destination in [("dev/a.md", "README.md"), ("README.md", "dev/a.md")]:
+        payload = json.dumps({"tool_name": "Edit", "tool_input": {
+            "file_path": source, "destination_path": destination}})
+        assert "deny" in run(["guard-hook"], cwd=repo, input_text=payload).stdout
+    assert run(["check"], cwd=repo).returncode == 2
+
+
+def test_primary_maintenance_excludes_code_in_hooks_and_staging(repo: Path) -> None:
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\nprimary_maintenance_excludes: [dev/scripts/]\n")
+    code = repo / "dev/scripts/helper.py"
+    code.parent.mkdir(parents=True)
+    code.write_text("print('example')\n", encoding="utf-8")
+    board = repo / "dev/TODO.md"
+    board.write_text("board\n", encoding="utf-8")
+    assert run(["check", "--path", "dev/TODO.md"], cwd=repo).returncode == 0
+    assert run(["check", "--path", "dev/scripts/helper.py"], cwd=repo).returncode == 2
+    for source, destination in [("dev/TODO.md", "dev/scripts/helper.py"),
+                                ("dev/scripts/helper.py", "dev/record.md")]:
+        payload = json.dumps({"tool_name": "Edit", "tool_input": {
+            "file_path": source, "destination_path": destination}})
+        assert "deny" in run(["guard-hook"], cwd=repo, input_text=payload).stdout
+    git(repo, "add", "dev/TODO.md")
+    assert run(["check", "--staged"], cwd=repo).returncode == 0
+    git(repo, "add", "dev/scripts/helper.py")
+    assert run(["check", "--staged"], cwd=repo).returncode == 2
+
+
+def test_primary_maintenance_excludes_resolved_alias(repo: Path) -> None:
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\nprimary_maintenance_excludes: [dev/scripts/]\n")
+    code = repo / "dev/scripts"
+    code.mkdir(parents=True)
+    link = repo / "dev/tasks"
+    try:
+        link.symlink_to(code, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"symlink unavailable: {exc}")
+    assert run(["check", "--path", "dev/tasks/helper.py"], cwd=repo).returncode == 2
+
+
+def test_primary_maintenance_staged_scope(repo: Path) -> None:
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\n")
+    (repo / "dev").mkdir()
+    (repo / "dev/task.md").write_text("task", encoding="utf-8")
+    git(repo, "add", "dev/task.md")
+    assert run(["check", "--staged"], cwd=repo).returncode == 0
+    (repo / "README.md").write_text("unrelated", encoding="utf-8")
+    git(repo, "add", "README.md")
+    assert run(["check", "--staged"], cwd=repo).returncode == 2
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text(
+        "#!/bin/sh\nexec " + shlex.quote(sys.executable.replace("\\", "/"))
+        + " " + shlex.quote(SCRIPT.as_posix()) + " check --staged\n", encoding="utf-8",
+    )
+    hook.chmod(0o755)
+    git(repo, "commit", "--only", "-m", "task", "--", "dev/task.md")
+    assert git(repo, "diff", "--cached", "--name-only").stdout.strip() == "README.md"
+
+
+@pytest.mark.parametrize("operation", ["add", "edit", "delete", "rename", "move-in", "move-out"])
+def test_primary_maintenance_mutations(repo: Path, operation: str) -> None:
+    (repo / "dev").mkdir()
+    note = repo / "dev/task.md"
+    note.write_text("task\n", encoding="utf-8")
+    git(repo, "add", "dev/task.md")
+    git(repo, "commit", "-m", "seed task")
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\n")
+    if operation == "add":
+        (repo / "dev/TODO.md").write_text("board\n", encoding="utf-8")
+    elif operation == "edit":
+        note.write_text("closed\n", encoding="utf-8")
+    elif operation == "delete":
+        note.unlink()
+    else:
+        source = "README.md" if operation == "move-in" else "dev/task.md"
+        destination = "outside.md" if operation == "move-out" else "dev/renamed.md"
+        git(repo, "mv", source, destination)
+    git(repo, "add", "-A", "--", "dev")
+    result = run(["check", "--staged"], cwd=repo)
+    assert (result.returncode == 0) == (operation not in {"move-in", "move-out"})
+    if result.returncode == 0:
+        paths = git(repo, "diff", "--cached", "--name-only", "--no-renames").stdout.splitlines()
+        (repo / "README.md").write_text("unrelated staged work\n", encoding="utf-8")
+        git(repo, "add", "README.md")
+        git(repo, "commit", "--only", "-m", "maintain task", "--", *paths)
+        assert git(repo, "diff", "--cached", "--name-only").stdout.strip() == "README.md"
+
+
+@pytest.mark.parametrize("destination", ["outside", "forbidden", "allowed"])
+def test_primary_maintenance_symlink_escape(repo: Path, destination: str) -> None:
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\n")
+    (repo / "dev").mkdir()
+    target = {"outside": repo.parent / "outside", "forbidden": repo / "src",
+              "allowed": repo / "dev/real"}[destination]
+    target.mkdir()
+    link = repo / "dev/link"
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True,
+                       capture_output=True)
+    else:
+        link.symlink_to(target, target_is_directory=True)
+    payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": "dev/link/task.md"}})
+    result = run(["guard-hook"], cwd=repo, input_text=payload)
+    assert (not result.stdout) == (destination == "allowed")
+
+
+@pytest.mark.parametrize("value", ["[dev#notes]", "\n  - dev#notes", "[dev, 'bad,path']", "[true]", "[../dev]"])
+def test_primary_maintenance_invalid_config_fails_closed(repo: Path, value: str) -> None:
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write(f"primary_maintenance_paths: {value}\n")
+    payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": "dev/task.md"}})
+    assert "deny" in run(["guard-hook"], cwd=repo, input_text=payload).stdout
+
+
+@pytest.mark.parametrize("header", ["*** Add File: dev/new.md", "*** Delete File: dev/old.md",
+                                    "*** Update File: dev/old.md\n*** Move to: dev/new.md"])
+def test_primary_maintenance_patch_targets(repo: Path, header: str) -> None:
+    payload = json.dumps({"tool_name": "apply_patch", "tool_input": {
+        "input": f"*** Begin Patch\n{header}\n*** End Patch"}})
+    assert "deny" in run(["guard-hook"], cwd=repo, input_text=payload).stdout
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\n")
+    assert not run(["guard-hook"], cwd=repo, input_text=payload).stdout
 
 
 def test_dry_run_does_not_create_worktree(repo: Path) -> None:
@@ -218,7 +405,8 @@ def test_advisory_task_facade_runs_the_shared_lifecycle(repo: Path) -> None:
     ]
     assert status["slots"][0]["task"] == "shared-lifecycle"
 
-    landed = run(["task-land", "shared-lifecycle"], cwd=repo)
+    check = f'"{sys.executable}" -c "from pathlib import Path; assert Path(\'trunk-change.txt\').is_file(); assert Path(\'change.txt\').is_file()"'
+    landed = run(["task-land", "shared-lifecycle", "--verify", check], cwd=repo)
     assert landed.returncode == 0, landed.stderr
     result = json.loads(landed.stdout)
     assert result["status"] == result["state"] == "EMPTY"
@@ -380,6 +568,25 @@ def test_no_launch_claims_the_slot_for_the_running_session(repo: Path) -> None:
     assert _claim_file(repo, "session-one").exists()
 
 
+def test_no_launch_claims_from_its_own_parked_session(repo: Path) -> None:
+    _ensure_sessions(repo)
+    created = run(
+        ["session-create", "--session", "session-one", "--base", "main"], cwd=repo
+    )
+    assert created.returncode == 0, created.stderr
+    target = Path(created.stdout.strip())
+    result = run(
+        [
+            "task-start", "--session", "session-one", "--task", "local-task",
+            "--type", "feat", "--base", "main", "--no-launch",
+        ],
+        cwd=target,
+    )
+    assert result.returncode == 0, result.stderr
+    assert git(target, "branch", "--show-current").stdout.strip() == "feat/local-task"
+    assert _claim_file(repo, "session-one").exists()
+
+
 def test_no_launch_and_a_session_command_are_contradictory(repo: Path) -> None:
     result = run(
         [
@@ -532,6 +739,48 @@ def test_parking_releases_the_claim_but_a_refused_park_keeps_it(repo: Path) -> N
     assert _start(repo, "session-one", "next-task", "fix").returncode == 0
 
 
+def test_a_board_that_cannot_load_leaves_the_parked_slot_as_found(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An adopted board whose imports fail must refuse before the slot moves."""
+    assert _start(repo, "session-one", "board-task").returncode == 0
+    target = repo.parent / ".worktrees" / repo.name / "session-one"
+    claim = _claim_file(repo, "session-one")
+    git(repo, "merge", "--no-ff", "feat/board-task", "-m", "merge board task")
+    (repo / ".git" / "todoboard").mkdir()
+    shadow = tmp_path / "no-yaml"
+    shadow.mkdir()
+    (shadow / "yaml.py").write_text(
+        "raise ModuleNotFoundError(\"No module named 'yaml'\", name='yaml')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYTHONPATH", str(shadow))
+
+    refused = run(
+        ["task-recover", "session-one", "--action", "release", "--target", "main",
+         "--reason", "test release"],
+        cwd=repo,
+    )
+
+    assert refused.returncode == 2, refused.stderr
+    assert "'yaml'" in refused.stderr and "Traceback" not in refused.stderr
+    assert git(target, "branch", "--show-current").stdout.strip() == "feat/board-task"
+    assert claim.is_file()
+
+
+def test_an_unreadable_claim_quarantines_only_its_own_session(repo: Path) -> None:
+    assert _start(repo, "session-one", "first-task").returncode == 0
+    _claim_file(repo, "session-one").write_text("", encoding="utf-8")
+
+    status = run(["task-status"], cwd=repo)
+
+    assert status.returncode == 0, status.stderr
+    broken = json.loads(status.stdout)["sessions"][0]
+    assert broken["state"] == "QUARANTINED" and "cannot read session claim" in broken["reason"]
+    assert broken["available"] is False
+    assert _start(repo, "session-two", "second-task").returncode == 0
+
+
 def test_an_expired_claim_releases_the_slot(repo: Path) -> None:
     """Nothing probes the recorded process -- on Windows `os.kill` terminates it.
 
@@ -608,6 +857,53 @@ def test_release_requires_a_landed_branch_and_preserves_worktree(
     assert "feat/slot-change" in git(
         repo, "branch", "--format=%(refname:short)"
     ).stdout
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+def test_commits_on_a_detached_session_block_reuse_until_a_branch_keeps_them(
+    repo: Path, claimed: bool
+) -> None:
+    """Switching the session away would leave such commits only in its reflog."""
+    if claimed:
+        target = _occupied_session(repo)
+        git(target, "switch", "--detach")
+        reuse = ["task-recover", "session-one", "--action", "release", "--target", "main", "--reason", "test"]
+    else:
+        configure_advisory_tasks(repo)
+        created = run(["session-create", "--session", "session-one", "--base", "main"], cwd=repo)
+        assert created.returncode == 0, created.stderr
+        target = Path(created.stdout.strip())
+        reuse = ["task-start", "--session", "session-one", "--task", "two", "--no-launch"]
+    (target / "work.txt").write_text("work\n", encoding="utf-8")
+    git(target, "add", "work.txt")
+    git(target, "commit", "-m", "feat: commit without a branch")
+    sha = git(target, "rev-parse", "HEAD").stdout.strip()
+
+    refused = run(reuse, cwd=repo)
+
+    assert refused.returncode == 2, refused.stdout
+    assert sha[:12] in refused.stderr and "git branch" in refused.stderr
+    assert git(target, "rev-parse", "HEAD").stdout.strip() == sha
+    session = json.loads(run(["task-status"], cwd=repo).stdout)["sessions"][0]
+    assert session["available"] is False
+    assert run(["session-check"], cwd=target).returncode == 2
+
+    git(repo, "branch", "keep", sha)
+    reused = run(reuse, cwd=repo)
+    assert reused.returncode == 0, reused.stderr
+
+
+def test_release_checks_the_recorded_branch_of_a_detached_session(repo: Path) -> None:
+    target = _ready_advisory_task(repo)
+    git(target, "switch", "--detach", "main")
+    release = ["task-recover", "session-one", "--action", "release", "--target", "main", "--reason", "test"]
+
+    refused = run(release, cwd=repo)
+
+    assert refused.returncode == 2, refused.stdout
+    assert "'feat/pinned' has not reached main" in refused.stderr
+    git(repo, "merge", "--no-ff", "--no-edit", "feat/pinned")
+    assert run(release, cwd=repo).returncode == 0
 
 
 def test_guard_hook_denies_primary_and_allows_canonical_linked(repo: Path) -> None:
@@ -728,7 +1024,7 @@ def test_guard_hook_denies_native_edit_outside_canonical_root(repo: Path) -> Non
 def test_canonical_target_is_outside_the_repository(repo: Path) -> None:
     """The canonical and only worktree root is a sibling of the repository.
 
-    Nothing walking the repository tree encounters a second checkout (ADR 0021).
+    Nothing walking the repository tree encounters a second checkout.
     """
     result = run(
         ["create", "--task", "outside-task", "--type", "test", "--dry-run"],
@@ -756,6 +1052,84 @@ def test_canonical_target_is_outside_the_repository(repo: Path) -> None:
 def _guard(repo: Path, tool_input: dict) -> str:
     payload = json.dumps({"tool_name": "Edit", "tool_input": tool_input})
     return run(["guard-hook"], cwd=repo, input_text=payload).stdout
+
+
+@pytest.mark.parametrize("filename", ["existing.md", "nested/new.md"])
+@pytest.mark.parametrize("caller", ["session", "primary"])
+def test_guard_explains_link_resolution_without_reallocating_a_session(
+    repo: Path, filename: str, caller: str,
+) -> None:
+    """A linked edit stays denied; the remedy belongs to the current session."""
+    (repo / "dev").mkdir()
+    original = repo / "dev/existing.md"
+    original.write_text("preserve main evidence", encoding="utf-8")
+    created = run(["create", "--task", "guard-link", "--type", "fix"], cwd=repo)
+    assert created.returncode == 0, created.stderr
+    session = Path(created.stdout.strip().splitlines()[-1])
+    link = session / "board-view"
+    if os.name == "nt":
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(repo / "dev")],
+            check=True, capture_output=True,
+        )
+    else:
+        link.symlink_to(repo / "dev", target_is_directory=True)
+    lexical = link / filename
+    local = session / "dev" / filename
+    cwd = session if caller == "session" else repo
+    decision = json.loads(_guard(cwd, {"file_path": str(lexical)}))
+    assert decision["permissionDecision"] == "deny"
+    reason = decision["permissionDecisionReason"]
+    assert reason == decision["hookSpecificOutput"]["permissionDecisionReason"]
+    assert str(lexical) in reason
+    assert str((repo / "dev" / filename).resolve()) in reason
+    if caller == "session":
+        assert str(local) in reason
+        assert "branch-local" in reason
+        assert "worktree-session.py start" not in reason
+    else:
+        assert "worktree-session.py start" in reason
+    assert not _guard(session, {"file_path": str(local)})
+    assert original.read_text(encoding="utf-8") == "preserve main evidence"
+
+
+def _junction(link: Path, target: Path) -> None:
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            check=True, capture_output=True,
+        )
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+@pytest.mark.parametrize(
+    "link_path, link_target, allowed",
+    [
+        # The session's board view of the primary task folder: same relative path.
+        ("dev/tasks", "dev/tasks", True),
+        # Same granted destination, reached from another path: still lexical escape.
+        ("board-view", "dev/tasks", False),
+        # Same relative path, but the primary destination is not granted.
+        ("src", "src", False),
+    ],
+)
+def test_maintenance_grant_follows_a_session_same_path_link(
+    repo: Path, link_path: str, link_target: str, allowed: bool,
+) -> None:
+    """Writes through a session's dev/tasks link are the primary write they resolve to."""
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/tasks/]\n")
+    (repo / link_target).mkdir(parents=True)
+    created = run(["create", "--task", "board-link", "--type", "fix"], cwd=repo)
+    assert created.returncode == 0, created.stderr
+    session = Path(created.stdout.strip().splitlines()[-1])
+    _junction(session / link_path, repo / link_target)
+    target = session / link_path / "t-1" / "note.md"
+    for cwd in (session, repo):
+        decision = _guard(cwd, {"file_path": str(target)})
+        assert ("deny" not in decision) == allowed, decision
 
 
 def test_guard_allows_writing_into_a_linked_worktree_from_the_primary(
@@ -1222,6 +1596,38 @@ def test_branch_pinning_leaves_the_working_verbs_alone(
     assert _pinning(target, command) is None, f"{command!r} was denied"
 
 
+def test_branch_pinning_reads_git_wherever_a_shell_starts_a_command(repo: Path) -> None:
+    target = _occupied_session(repo)
+    denied = (
+        "git status\ngit switch main",
+        "git status\r\n  git switch main",
+        "  git switch main",
+        "(git switch main)",
+        "if true; then git switch main; fi",
+        "git.exe switch main",
+        "git --no-pager switch main",
+        "git -c user.name='A B' --git-dir .git switch main",
+        "git branch -v other",
+        "git branch --show-current; git branch other",
+        "git branch --merged main -D other",
+        "git worktree list && git worktree prune",
+    )
+    allowed = (
+        "git -C branch status",
+        "git --no-pager log -1 switch",
+        "echo git switch main",
+        "git branch",
+        "git branch --show-current 2>/dev/null",
+        "name=$(git branch --show-current)",
+        "git --no-pager branch -vv | head -3",
+        "git branch -a --list 'feat/*'\ngit status",
+        "git branch --no-merged main",
+        "git worktree list --porcelain",
+    )
+    assert [command for command in denied if _pinning(target, command) is None] == []
+    assert [command for command in allowed if _pinning(target, command) is not None] == []
+
+
 def test_branch_pinning_never_touches_the_primary_checkout(repo: Path) -> None:
     """Landing happens in the primary; guarding it would block the merge."""
     _occupied_session(repo)
@@ -1360,7 +1766,7 @@ def test_occupancy_ends_only_when_the_task_lands(repo: Path) -> None:
 
     done = run(["task-done", "--validation", "focused tests passed"], cwd=target)
     assert done.returncode == 0, done.stderr
-    landed = run(["task-land", "pinned"], cwd=repo)
+    landed = run(["task-land", "pinned", "--verify", f'"{sys.executable}" -c "pass"'], cwd=repo)
     assert landed.returncode == 0, landed.stderr
 
     status = json.loads(run(["task-status"], cwd=repo).stdout)
@@ -1371,6 +1777,272 @@ def test_occupancy_ends_only_when_the_task_lands(repo: Path) -> None:
     # A parked session is free capacity: pinning now points at task-start.
     reason = _pinning(target, "git switch -c feat/next")["permissionDecisionReason"]
     assert "task-start" in reason
+
+
+def _ready_advisory_task(repo: Path) -> Path:
+    """Commit a task change independently from primary's existing files."""
+    target = _occupied_session(repo)
+    (target / "work.txt").write_text("done\n", encoding="utf-8")
+    git(target, "add", "work.txt")
+    git(target, "commit", "-m", "feat: finish task")
+    return target
+
+
+def _verifier(tmp_path: Path, code: str) -> str:
+    script = tmp_path / "verify.py"
+    script.write_text(code, encoding="utf-8")
+    return f'"{sys.executable}" "{script}"'
+
+
+def _synchronized_evidence_task(repo: Path) -> tuple[Path, str, str]:
+    """Keep an original evidence pin reachable after rebasing and synchronizing."""
+    target = _ready_advisory_task(repo)
+    original = git(target, "rev-parse", "HEAD").stdout.strip()
+    (repo / "trunk-change.txt").write_text("concurrent work\n", encoding="utf-8")
+    git(repo, "add", "trunk-change.txt")
+    git(repo, "commit", "-m", "test: advance target")
+    git(target, "rebase", "main")
+    git(target, "merge", "--no-ff", "--no-edit", original)
+    evidence_merge = git(target, "rev-parse", "HEAD").stdout.strip()
+    (target / "evidence.md").write_text(f"Verified original: {original}\n", encoding="utf-8")
+    git(target, "add", "evidence.md")
+    git(target, "commit", "-m", "docs: retain original verification pin")
+    return target, original, evidence_merge
+
+
+@pytest.mark.parametrize("stale_upstream", [False, True])
+def test_advisory_land_preserves_synchronized_evidence_ancestry(
+    repo: Path, tmp_path: Path, stale_upstream: bool
+) -> None:
+    target, original, evidence_merge = _synchronized_evidence_task(repo)
+    backup_ref = "refs/remotes/backup/feat/pinned"
+    if stale_upstream:
+        git(repo, "remote", "add", "backup", str(repo))
+        git(repo, "update-ref", backup_ref, original)
+        git(repo, "branch", "--set-upstream-to=backup/feat/pinned", "feat/pinned")
+    candidate = git(target, "rev-parse", "HEAD").stdout.strip()
+    parents = git(target, "rev-list", "--parents", "-n", "1", evidence_merge).stdout.strip()
+    assert len(parents.split()) == 3
+    git(target, "merge-base", "--is-ancestor", "main", candidate)
+    receipt = tmp_path / "verified.txt"
+    check = _verifier(
+        tmp_path,
+        "from pathlib import Path\nimport subprocess\n"
+        f"assert Path('evidence.md').read_text() == 'Verified original: {original}\\n'\n"
+        "assert Path('work.txt').read_text() == 'done\\n'\n"
+        "assert Path('trunk-change.txt').is_file()\n"
+        f"with Path({str(receipt)!r}).open('a') as log:\n"
+        "    log.write(subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True))\n",
+    )
+    landed = run(["task-land", "pinned", "--verify", check], cwd=repo)
+    assert landed.returncode == 0, landed.stderr
+    # Tree equality alone would miss a flattened merge and unreachable pins.
+    git(repo, "merge-base", "--is-ancestor", original, "main")
+    git(repo, "merge-base", "--is-ancestor", evidence_merge, "main")
+    git(repo, "merge-base", "--is-ancestor", candidate, "main")
+    assert git(repo, "rev-list", "--parents", "-n", "1", evidence_merge).stdout.strip() == parents
+    git(repo, "diff", "--quiet", candidate, "main")
+    assert receipt.read_text().splitlines() == [candidate]
+    if stale_upstream:
+        assert git(repo, "rev-parse", backup_ref).stdout.strip() == original
+    assert git(repo, "branch", "--list", "feat/pinned").stdout.strip() == ""
+    assert git(target, "branch", "--show-current").stdout.strip() == ""
+    status = json.loads(run(["task-status"], cwd=repo).stdout)
+    assert status["sessions"][0]["state"] == "EMPTY"
+
+
+def test_advisory_land_rebases_candidate_missing_target_commits(
+    repo: Path, tmp_path: Path
+) -> None:
+    target = _ready_advisory_task(repo)
+    original = git(target, "rev-parse", "HEAD").stdout.strip()
+    (repo / "trunk-change.txt").write_text("concurrent work\n", encoding="utf-8")
+    git(repo, "add", "trunk-change.txt")
+    git(repo, "commit", "-m", "test: advance target")
+    target_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
+    receipt = tmp_path / "verified.txt"
+    check = _verifier(
+        tmp_path,
+        "from pathlib import Path\nimport subprocess\n"
+        "assert Path('trunk-change.txt').is_file()\n"
+        f"subprocess.run(['git', 'merge-base', '--is-ancestor', {target_sha!r}, 'HEAD'], check=True)\n"
+        f"Path({str(receipt)!r}).write_text(subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True))\n",
+    )
+    landed = run(["task-land", "pinned", "--verify", check], cwd=repo)
+    assert landed.returncode == 0, landed.stderr
+    verified = receipt.read_text().strip()
+    assert verified != original
+    assert git(repo, "rev-parse", f"{verified}^").stdout.strip() == target_sha
+    git(repo, "merge-base", "--is-ancestor", verified, "main")
+    git(repo, "diff", "--quiet", verified, "main")
+
+
+def test_advisory_land_retains_session_after_synchronization_conflict(repo: Path) -> None:
+    target = _ready_advisory_task(repo)
+    (target / "README.md").write_text("task version\n", encoding="utf-8")
+    git(target, "add", "README.md")
+    git(target, "commit", "-m", "feat: edit shared file")
+    original = git(target, "rev-parse", "HEAD").stdout.strip()
+    (repo / "README.md").write_text("target version\n", encoding="utf-8")
+    git(repo, "add", "README.md")
+    git(repo, "commit", "-m", "test: conflict with candidate")
+    before = git(repo, "rev-parse", "HEAD").stdout
+    # A failing verifier must not hide whether synchronization itself failed.
+    landed = run(["task-land", "pinned", "--verify", f'"{sys.executable}" -c "raise SystemExit(3)"'], cwd=repo)
+    assert landed.returncode != 0
+    assert "rebase of 'feat/pinned' onto 'main' conflicted and was NOT reverted" in landed.stderr
+    assert git(repo, "rev-parse", "HEAD").stdout == before
+    assert git(repo, "rev-parse", "feat/pinned").stdout.strip() == original
+    assert git(target, "rev-parse", "REBASE_HEAD").stdout.strip() == original
+    assert git(target, "diff", "--name-only", "--diff-filter=U").stdout.strip() == "README.md"
+    status = json.loads(run(["task-status"], cwd=repo).stdout)
+    assert status["sessions"][0]["available"] is False
+
+
+def test_advisory_land_explains_a_conflict_whose_subject_is_not_ascii(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTHONUTF8", "0")
+    target = _occupied_session(repo)
+    (target / "README.md").write_text("task version\n", encoding="utf-8")
+    git(target, "commit", "-am", "docs: explain the \u201cready\u201d state")
+    (repo / "README.md").write_text("target version\n", encoding="utf-8")
+    git(repo, "commit", "-am", "test: conflict with candidate")
+
+    landed = run(["task-land", "pinned", "--verify", "echo ok"], cwd=repo)
+
+    assert landed.returncode == 2, landed.stderr
+    assert "conflicted and was NOT reverted" in landed.stderr
+    assert "\u201cready\u201d" in landed.stderr
+
+
+def test_non_ascii_folder_and_staged_path_are_read_and_printed(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTHONUTF8", "0")
+    configure_advisory_tasks(repo)
+    moved = repo.rename(repo.with_name("projekt-\u0141\u00f3d\u017a"))
+    (moved / "\u0141.md").write_text("note\n", encoding="utf-8")
+    git(moved, "add", ".")
+
+    report = run(["preflight"], cwd=moved)
+    assert report.returncode == 0, report.stderr
+    assert moved.name in report.stdout
+    checked = run(["check", "--staged"], cwd=moved)
+    assert checked.returncode == 2
+    assert "primary checkout is integration-only" in checked.stderr
+    # The runtimes send hook events as unescaped UTF-8.
+    event = json.dumps(
+        {"tool_name": "Write", "tool_input": {"file_path": str(moved / "a.md")}},
+        ensure_ascii=False,
+    )
+    guarded = run(["guard-hook"], cwd=moved.parent, input_text=event)
+    assert '"permissionDecision": "deny"' in guarded.stdout
+
+
+def test_advisory_land_preserves_unrelated_primary_edits_and_checks_candidate_once(
+    repo: Path, tmp_path: Path
+) -> None:
+    target = _ready_advisory_task(repo)
+    (repo / "README.md").write_text("ongoing local work\n", encoding="utf-8")
+    (repo / "untracked.txt").write_text("keep me\n", encoding="utf-8")
+    receipt = tmp_path / "verified.txt"
+    check = _verifier(tmp_path, "from pathlib import Path\n"
+                      "assert Path('work.txt').read_text() == 'done\\n'\n"
+                      f"with Path({str(receipt)!r}).open('a') as log: log.write(str(Path.cwd()) + '\\n')\n")
+    landed = run(["task-land", "pinned", "--verify", check], cwd=repo)
+    assert landed.returncode == 0, landed.stderr
+    assert receipt.read_text().splitlines() == [str(target)]
+    assert (repo / "README.md").read_text() == "ongoing local work\n"
+    assert (repo / "untracked.txt").read_text() == "keep me\n"
+    assert git(repo, "diff", "--cached", "--name-only").stdout == ""
+
+
+@pytest.mark.parametrize("kind", ["staged", "unstaged-overlap", "untracked-overlap"])
+def test_advisory_land_refuses_staged_or_overlapping_primary_work(repo: Path, kind: str) -> None:
+    target = _ready_advisory_task(repo)
+    if kind == "unstaged-overlap":
+        (target / "README.md").write_text("task edits\n", encoding="utf-8")
+        git(target, "add", "README.md")
+        git(target, "commit", "-m", "feat: change readme")
+    local = repo / ("work.txt" if kind == "untracked-overlap" else "README.md")
+    local.write_text("preserve this\n", encoding="utf-8")
+    if kind == "staged":
+        git(repo, "add", "README.md")
+    git(repo, "config", "merge.autoStash", "true")
+    before = git(repo, "rev-parse", "HEAD").stdout
+    index = git(repo, "write-tree").stdout
+    result = run(["task-land", "pinned", "--verify", f'"{sys.executable}" -c "pass"'], cwd=repo)
+    assert result.returncode != 0
+    assert ("staged" if kind == "staged" else "git merge refused") in result.stderr
+    assert git(repo, "rev-parse", "HEAD").stdout == before
+    assert git(repo, "write-tree").stdout == index
+    assert local.read_text() == "preserve this\n"
+    assert git(target, "branch", "--show-current").stdout.strip() == "feat/pinned"
+    assert git(repo, "stash", "list").stdout == ""
+
+
+@pytest.mark.parametrize("kind", ["absent", "blank", "multi-line", "fail", "task-dirty", "task-commit", "trunk-commit", "primary-staged"])
+@pytest.mark.parametrize("candidate_state", ["current", "synchronized-merge", "behind"])
+def test_advisory_land_rejects_unverified_or_changed_candidate(
+    repo: Path, tmp_path: Path, kind: str, candidate_state: str
+) -> None:
+    if candidate_state == "synchronized-merge":
+        target, original, evidence_merge = _synchronized_evidence_task(repo)
+    else:
+        target = _ready_advisory_task(repo)
+    if candidate_state == "behind":
+        (repo / "trunk-change.txt").write_text("concurrent work\n", encoding="utf-8")
+        git(repo, "add", "trunk-change.txt")
+        git(repo, "commit", "-m", "test: advance target")
+    before = git(repo, "rev-parse", "HEAD").stdout.strip()
+    code = "from pathlib import Path\nimport subprocess\n"
+    if kind == "fail":
+        code += "raise SystemExit(3)\n"
+    elif kind in {"task-dirty", "task-commit"}:
+        code += "Path('work.txt').write_text('changed by verifier')\n"
+        if kind == "task-commit":
+            code += "subprocess.run(['git', 'add', 'work.txt'], check=True)\nsubprocess.run(['git', 'commit', '-qm', 'verifier edit'], check=True)\n"
+    elif kind in {"trunk-commit", "primary-staged"}:
+        code += f"root = {str(repo)!r}\nPath(root, 'README.md').write_text('changed by verifier')\n"
+        code += "subprocess.run(['git', '-C', root, 'add', 'README.md'], check=True)\n"
+        if kind == "trunk-commit":
+            code += "subprocess.run(['git', '-C', root, 'commit', '-qm', 'verifier edit'], check=True)\n"
+    args = ["task-land", "pinned"]
+    if kind != "absent":
+        verify = {"blank": " ", "multi-line": "echo first check\nexit 1"}.get(kind)
+        args += ["--verify", verify or _verifier(tmp_path, code)]
+    result = run(args, cwd=repo)
+    assert result.returncode != 0, result.stdout
+    expected = {
+        "absent": "requires --verify",
+        "blank": "requires --verify",
+        "multi-line": "--verify must be one line",
+        "fail": "pre-merge --verify failed",
+        "task-dirty": "task changed during --verify",
+        "task-commit": "task changed during --verify",
+        "trunk-commit": "integration target moved during --verify",
+        "primary-staged": "primary checkout acquired staged changes",
+    }
+    assert expected[kind] in result.stderr
+    assert not (repo / "work.txt").exists()
+    if kind != "trunk-commit":
+        assert git(repo, "rev-parse", "HEAD").stdout.strip() == before
+    else:
+        assert git(repo, "rev-list", "--count", f"{before}..HEAD").stdout.strip() == "1"
+    assert git(target, "branch", "--show-current").stdout.strip() == "feat/pinned"
+    if candidate_state == "synchronized-merge":
+        git(target, "merge-base", "--is-ancestor", original, "HEAD")
+        git(target, "merge-base", "--is-ancestor", evidence_merge, "HEAD")
+    assert json.loads(run(["task-status"], cwd=repo).stdout)["sessions"][0]["state"] == "OCCUPIED"
+
+
+def test_advisory_already_landed_cleanup_does_not_need_verifier(repo: Path) -> None:
+    target = _ready_advisory_task(repo)
+    git(repo, "merge", "--no-ff", "--no-edit", "feat/pinned")
+    landed = run(["task-land", "pinned"], cwd=repo)
+    assert landed.returncode == 0, landed.stderr
+    assert git(target, "branch", "--show-current").stdout.strip() == ""
 
 
 def test_advisory_banner_names_the_session_at_prompt_time(repo: Path) -> None:
@@ -1385,6 +2057,10 @@ def test_advisory_banner_names_the_session_at_prompt_time(repo: Path) -> None:
     assert "pinned" in banner.stdout
     assert "feat/pinned" in banner.stdout
     assert "OCCUPIED" in banner.stdout
+    assert "Stay in this session and branch for follow-up tasks" in banner.stdout
+    assert "until the user asks to switch or land" in banner.stdout
+    assert "do not implicitly land or push" in banner.stdout
+    assert "take another session" not in banner.stdout
 
 
 def test_advisory_banner_calls_a_parked_session_free(repo: Path) -> None:
@@ -1397,8 +2073,51 @@ def test_advisory_banner_calls_a_parked_session_free(repo: Path) -> None:
     target = Path(created.stdout.strip())
     banner = run(["lane-banner-hook", "--current"], cwd=target, input_text="{}")
     assert "FREE TASK SESSION: session-one" in banner.stdout
+    assert "A modifying request authorizes this session to claim itself" in banner.stdout
+    assert "--no-launch" in banner.stdout
     assert "task-start" in banner.stdout
     assert "task-land" not in banner.stdout
+    assert "--session session-one --base main" in banner.stdout
+    # `task-start` is a script verb, not a PATH command: the banner must be runnable.
+    assert "scripts/worktree-session.py\" task-start" in banner.stdout
+
+
+def test_advisory_banner_stops_work_in_a_dirty_parked_session(repo: Path) -> None:
+    """A dirty detached session is quarantined, not a follow-up branch."""
+    configure_advisory_tasks(repo)
+    created = run(
+        ["session-create", "--session", "session-one", "--base", "main"], cwd=repo
+    )
+    assert created.returncode == 0, created.stderr
+    target = Path(created.stdout.strip())
+    (target / "stray.txt").write_text("unowned\n", encoding="utf-8")
+    banner = run(["lane-banner-hook", "--current"], cwd=target, input_text="{}")
+    assert banner.returncode == 0, banner.stderr
+    assert "BLOCKED TASK SESSION: session-one" in banner.stdout
+    assert "stray.txt" in banner.stdout
+    assert "STOP before modifying" in banner.stdout
+    assert "Stay in this session" not in banner.stdout
+    assert "FREE TASK SESSION" not in banner.stdout
+
+
+def test_advisory_banner_names_slots_under_any_worktree_policy(repo: Path) -> None:
+    """A registered slot speaks even where the primary is the default work site."""
+    (repo / ".git-workflow.yml").write_text(
+        "mode: branch\ntrunk: main\nslot_registry: advisory\n"
+        "session_slots: [session-one]\n",
+        encoding="utf-8",
+    )
+    git(repo, "add", ".git-workflow.yml")
+    git(repo, "commit", "-m", "test: advisory slots under the branch rung")
+    created = run(
+        ["session-create", "--session", "session-one", "--base", "main"], cwd=repo
+    )
+    assert created.returncode == 0, created.stderr
+    target = Path(created.stdout.strip())
+    banner = run(["lane-banner-hook", "--current"], cwd=target, input_text="{}")
+    assert "FREE TASK SESSION: session-one" in banner.stdout
+    primary = run(["lane-banner-hook", "--current"], cwd=repo, input_text="{}")
+    assert primary.stdout.strip() == ""
 
 
 def test_advisory_banner_marks_the_primary_as_integration_only(repo: Path) -> None:
@@ -1409,7 +2128,7 @@ def test_advisory_banner_marks_the_primary_as_integration_only(repo: Path) -> No
 
 
 def test_no_prompt_banner_where_isolation_was_never_asked_for(repo: Path) -> None:
-    """`concurrent` repos get the worktree roster only, never a session line."""
+    """A `concurrent` primary gets the worktree roster only, never a session line."""
     (repo / ".git-workflow.yml").write_text(
         "mode: trunk\ntrunk: main\n", encoding="utf-8"
     )
@@ -1523,3 +2242,70 @@ def test_topology_guard_emits_both_decision_shapes(repo: Path) -> None:
     result = run(["topology-guard-hook"], cwd=session, input_text=payload)
     assert result.returncode == 0, result.stderr
     _assert_both_decision_shapes(json.loads(result.stdout))
+
+
+@pytest.mark.parametrize("registry", ["advisory", "atomic"])
+def test_reused_session_receives_a_seed_declared_after_it_was_created(
+    repo: Path, registry: str
+) -> None:
+    config = (f"mode: slot\ntrunk: main\nslot_registry: {registry}\n"
+              "session_slots: [session-one]\n")
+    (repo / ".git-workflow.yml").write_text(config, encoding="utf-8")
+    (repo / ".gitignore").write_text("test_case/\n", encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "test: configure one session")
+    created = run(["session-create", "--session", "session-one", "--base", "main"], cwd=repo)
+    assert created.returncode == 0, created.stderr
+    target = Path(created.stdout.strip())
+    _fixture_tree(repo)
+    (repo / ".git-workflow.yml").write_text(
+        config + "worktree_seed: [test_case/local, absent]\n", encoding="utf-8"
+    )
+
+    started = run(["task-start", "--task", "seeded", "--", sys.executable, "-c", "pass"], cwd=repo)
+
+    assert started.returncode == 0, started.stderr
+    assert (target / "test_case/local/data.txt").read_text(encoding="utf-8") == "fixture\n"
+    assert "seeded test_case/local" in started.stdout
+    assert "skipped absent" in started.stdout
+
+
+@pytest.mark.parametrize("missing_source", [False, True])
+def test_reused_session_links_current_runtime_before_launch(repo: Path, missing_source: bool) -> None:
+    """A slot predating runtime activation must launch with the current catalog."""
+    git(repo, "config", "core.symlinks", "true")
+    config = repo / ".git-workflow.yml"
+    config.write_text("mode: lite\nslot_registry: advisory\nsession_slots: [session-1]\n", encoding="utf-8")
+    git(repo, "add", ".git-workflow.yml")
+    git(repo, "commit", "-m", "configure reusable session")
+    created = run(["session-create", "--session", "session-1", "--base", "main"], cwd=repo)
+    assert created.returncode == 0, created.stderr
+    paths = [".codex/config.toml", ".codex/hooks.json", ".codex/agents", ".agents/skills"]
+    for relative in paths:
+        target = repo / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.suffix:
+            target.write_text("current", encoding="utf-8")
+        else:
+            target.mkdir()
+    (repo / ".gitignore").write_text("\n".join(paths) + "\n", encoding="utf-8")
+    with config.open("a", encoding="utf-8") as stream:
+        stream.write("worktree_link:\n" + "".join(f"  - {p}\n" for p in paths))
+    git(repo, "add", ".git-workflow.yml", ".gitignore")
+    git(repo, "commit", "-m", "activate shared runtime")
+    probe = (
+        "from pathlib import Path; import subprocess; "
+        f"root = Path({str(repo)!r}); paths = {paths!r}; "
+        "assert all(Path(p).resolve() == (root / p).resolve() for p in paths); "
+        "assert not subprocess.check_output(['git', 'status', '--porcelain']).strip()"
+    )
+    if missing_source:
+        (repo / ".codex/config.toml").unlink()
+    result = run(["task-start", "--task", "runtime", "--base", "main", "--", sys.executable, "-c", probe], cwd=repo)
+    if missing_source:
+        assert result.returncode != 0
+        assert "missing worktree_link source" in result.stderr
+        assert "Traceback" not in result.stderr  # child probe never launched
+        assert not git(repo, "branch", "--list", "chore/runtime").stdout.strip()
+    else:
+        assert result.returncode == 0, result.stdout + result.stderr

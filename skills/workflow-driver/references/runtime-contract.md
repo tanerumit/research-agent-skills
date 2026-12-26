@@ -1,78 +1,38 @@
 # Runtime-neutral workflow contract
 
-Read this before driving any run. It defines *what* a workflow run requires from
-a runtime; the two adapter references define *how* each runtime satisfies it.
-Neither Claude Code nor Codex is the canonical source — both project this
-contract.
+Load for a declared multi-stage run, including resume. The run's spec is authoritative for stages, predicates, roles, artifacts, validation, retry budgets, continuation, human gates, and commit timing. This reference maps those requirements to live runtime capabilities; it adds no audit cycle, schema bounce count, or gate. `SKILL.md` Operating Rules govern every stage and are not repeated here.
 
-## The contract
+## Stage and state contract
 
-A workflow run is a directed sequence of **stages** with declared dependencies,
-executed by **role-owned agents**, punctuated by **human gates**, over **durable
-file-backed state**.
+- Dispatch a stage only when its declared condition is true and its named inputs exist. A schema, scientific, or audit gate remains as strong as the run specifies.
+- Treat human gates as pauses at declared stage exits. A conditional gate fires only when the run's ratified branch condition fires. Obtain the user's decision before dependent work.
+- Recover from the run's durable status and on-disk artifacts, not chat memory. A completion mark, a file on disk, or a wake notification counts only when it agrees with the actual process exit and validation result. Preserve partial outputs.
+- Continue a suitable agent when the run and runtime allow it, within Operating Rule 2; otherwise re-prime an authorized replacement from the stage brief and durable state. Count retries and follow the run's limits plus the host circuit breaker.
+- One worker owns each writable artifact. Parallelize read-only or disjoint write work; sequence dependencies and shared writes. Scratch trees, caches, and environments that two stages write count as shared.
+- **Resolve roles live.** Use the live named role. A missing role follows `agent-routing`'s full-contract generic rule only when host and run authority permit it; otherwise hold the stage and report the gap.
 
-| Element | Neutral requirement |
-|---|---|
-| **Stages & dependencies** | Ordered stages with `conditional_on` predicates (e.g. `branch_decisions.research == fires`); a stage runs only when its predicate holds and its input artifacts exist. |
-| **Prompts & artifacts** | Each stage consumes named input artifacts and emits named output artifacts at declared paths; schema-routed artifacts are instantiated from templates and validated in-loop. |
-| **Human gates** | Named pause points that are *stage exits*, not stages. The run halts, surfaces the decision, and resumes only on an explicit user answer. Gates may be **conditional** — they fire only when an upstream branch fired (see *Conditional gates*). |
-| **Validation & retry** | A stage's output is validated against its schema; a schema error bounces back to the **same** agent once (one self-correction), then escalates. Audit is a two-cycle loop; a cycle-2 non-pass stops the run and triggers the escalation ruling. |
-| **Continuation semantics** | On a `revise` verdict the *same* builder agent is continued with findings only, context intact; cycle-2 audit continues the cycle-1 auditor. Fresh re-dispatch is a **logged fallback**, not the default. |
-| **Durable run state** | Stage completion (`[done]`) and on-disk artifacts are authoritative. Resume recomputes the position from state, never from memory. Nothing is staged or committed before the commit gate. |
-| **Permissions & isolation** | A stage may declare a required isolation (e.g. read-only). The isolation is **enforced by a runtime mechanism** (sandbox / allowlist / hook), not by prompt text. If the mechanism cannot be enforced, the run **fails closed or pauses for approval**. |
-| **Failure behavior** | Heavy dispatch stalls are recovered by inspecting partial on-disk work and continuing with a salvage step; fetch is chunked per source so one failure re-runs only its chunk. |
+## Stage record and staleness
 
-## Conditional gates
+When a stage's checks pass, write to the run's existing status record: the identity of each input it consumed and of the brief it ran from (commit, hash, or version), requested and effective settings, the output's identity, and the validation result. Use the fields the run already has; add no status artifact.
 
-Gate *presence* is a function of the run's ratified `branch_decisions:`, not a
-fixed list — a gate may be **conditional**, firing only when an upstream branch
-fired. When that branch is skipped, its gates do not appear. State a run's gates
-by reading its ratified branch decisions, not by workflow name. Repository
-profiles may supply concrete gate lists, but do not change this rule.
+A completion holds only for the inputs it recorded. When an upstream output's identity changes, through a revision after a gate, a repair, or a rerun, every completed stage that consumed the old identity is stale, and so is each stage downstream of it. Apply the spec's rerun rule to a stale stage; where the spec has none, hold it for the owner. Keep the stale output until its replacement validates.
 
-## Capability model
+A failed numerical or scientific check is a finding to investigate. Passing it by widening a tolerance, re-recording a baseline, or swapping the metric falls under Operating Rule 2; `scientific-workflows` owns how an accepted baseline change is made and recorded.
 
-Ten capabilities the contract needs from a runtime. Each adapter declares
-**supported / emulated / unavailable** and, where not natively supported, the
-**fallback**. This is the mechanism that keeps runtime differences explicit
-instead of hidden.
+## Compute stages
 
-| Capability | Neutral meaning |
-|---|---|
-| `spawn` | start a stage agent with a role identity and capability tier |
-| `continue` / `resume` | recover the run position after an interruption (run-level) |
-| `message` | send a follow-up to the *same* agent thread, context intact (agent-level continuation) |
-| `wait` | block on an agent's completion; barrier across parallel agents |
-| `stop` | terminate a stage / run |
-| `human_gate` | pause and obtain a user decision before proceeding |
-| `model_selection` | assign a capability tier per stage |
-| `permissions` | enforce declared isolation (read-only vs. write) via a runtime mechanism |
-| `session_persistence` | agent context survives across follow-ups within a run |
-| `structured_output` | return a schema-validated object from an agent |
+A stage whose work is a pipeline run, model run, or build belongs to its engine. The coordinator launches it through the engine and the host's process tooling and watches it there; workers do the bounded judgement before and after the run. Delegate the run itself only when a worker's judgement is needed while it executes.
 
-## Capability matrix
+Take completion from the engine's terminal result and its own completeness check, because an interrupted engine leaves plausible partial files. Record the invocation as the stage's output identity: command, configuration, environment or lock identity, and input manifest where the pipeline has one. Rerun through the engine, which decides what is out of date; never mark, touch, or delete outputs by hand to make a stage look current.
 
-Codex has **two distinct execution modes** that differ on the load-bearing
-capabilities, so they get separate columns. ✅ supported · 🟡 emulated ·
-⚠️ conditional / advisory · ❌ unavailable (fallback stated).
+## Live capability mapping
 
-| Capability | Claude Code | Codex — in-process subagent | Codex — headless `codex exec` |
-|---|---|---|---|
-| `spawn` | ✅ `Agent(subagent_type, model, …)` | ✅ named subagent spawn (profile from generated TOML) | ✅ `codex exec` (fresh OS process) |
-| `continue`/`resume` (run) | ✅ file-backed `status` | ✅ file-backed `status` | ✅ file-backed `status` |
-| `message` (agent) | ✅ `SendMessage`, context intact | ✅ follow-up in same subagent thread | ❌ ephemeral → **fallback: fresh dispatch re-primed from the brief + file-backed context; logged** |
-| `wait` | ✅ tool return / `parallel` barrier | ✅ thread completion | ✅ process exit |
-| `stop` | ✅ end run / stage | ✅ end run / stage | ✅ process kill |
-| `human_gate` | ✅ `AskUserQuestion` | 🟡 explicit pause-and-ask (no structured picker) | 🟡 driver-side pause-and-ask (agent is headless) |
-| `model_selection` | ✅ enforced per call (`model` param) | 🟡 **advisory**: tier baked in agent TOML, no per-call override → **fallback: log intended tier if it differs; do not fake an override** | 🟡 advisory: agent default / CLI |
-| `permissions` | ✅ allowlist + hooks | 🟡 `sandbox_mode` + `approval_policy` + hooks | ⚠️ `--sandbox` **advisory on Windows** (helper may be missing) → **preflight fails closed / pauses** |
-| `session_persistence` | ✅ in-session thread | ✅ in-session thread | ❌ none → durable state is file-backed only; drives the `message` fallback |
-| `structured_output` | ✅ `schema` option (StructuredOutput tool) | 🟡 schema-by-scaffold: template + validate-in-loop bounce | 🟡 `-o` final message + external validate |
+Resolve the active runtime's capabilities once per run/session or one-off dispatch: spawn and roles, context (history or fresh, continuation), model and effort, isolation, structured output (a supported schema surface, or a file checked with the run's declared validator), and waiting and stopping. Reuse that observation while runtime version, configuration, identity, and required boundary are unchanged. Recheck on change, uncertain resume, or failed enforcement. Before each stage, match its requirements to those capabilities under the Operating Rules.
 
-**The whole portability story is three rows.** `model_selection` (enforced vs.
-advisory), `session_persistence` (in-process vs. ephemeral, which forces the
-`message` fallback), and `permissions` (enforced vs. advisory-on-Windows, which
-forces the fail-closed preflight) are the only capabilities that diverge.
-Everything else is uniformly supported. When a divergent capability is not
-natively supported, take the stated fallback and **log it** — a silent fallback
-is a spec violation.
+Read capabilities from the runtime's live tool surface and configured policy. Treat an adapter's example as a recipe to verify, and a generated profile as no proof of capability. A runtime without its own adapter (currently Copilot CLI) is driven from this contract alone, with capabilities read from its live CLI. Report any required capability the runtime cannot meet, and preserve stage quality checks, explicit pins, and scientific requirements.
+
+## Planning and recovery
+
+Apply `agent-routing`'s frontier allocation when required for a declared multi-stage run. Bind open choices against the live catalog and store the plan in existing run state. On resume, revalidate remaining work and capabilities; replan only affected unfinished stages. Planning adds no worker authority or human gate.
+
+For a stalled or interrupted stage, add to its record the agent or process attempt identity and the terminal exit or timeout. For a one-off dispatch, report these in the response or an already-authorized task record; create no new status artifact. Reconcile them before deciding whether to continue, repair, retry, or ask the owner; a retry uses the run's idempotency procedure where it has one.

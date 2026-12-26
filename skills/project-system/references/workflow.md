@@ -1,204 +1,83 @@
-# Day-to-day project workflow
+# Project task lifecycle
 
-The lean task/handoff/review/closure lifecycle. Git and Markdown are the shared
-control plane; runtime conversations, task lists, and memories are execution
-aids, not the record. Load this for any lifecycle request — it must not pull in
-layout variants or Copier mechanics.
+Load for admission, project status, durable handoff and resumption, project review, or outcome closure. `todo-board` owns adoption, IDs, queue, note format, and closure when a board is installed. `git-workflow` owns branch, worktree, commit, and integration decisions. `testing-policy` owns check selection.
 
-Templates referenced below live in `assets/`.
+## Admission
 
----
+Ask whether work needs visibility beyond this focused session and its Git diff. Admit a tracked task when a future reader needs to recover progress, an unresolved decision or blocker, consequential rationale, or an explicit owner-requested record. A multi-step or multi-language change, subagent, or worktree is not sufficient by itself. A small fix with tests and a clear diff can finish without an ID. Admit later if a real handoff need appears.
 
-## Stage 0 — Admission gate
+When a board is present and tracking is warranted, use `todo-board` to create the one live item. Without a board, use the project's established task mechanism or a concise task record only when durable need warrants it. Do not install a board merely to handle one task.
 
-Before assigning a task ID, ask:
+## Project status and continuity
 
-> Will this work need to remain visible after the current focused session,
-> independently of its Git diff?
+For repositories adopting this convention, maintain an ignored root `STATUS.md` in each worktree using [the status template](../assets/status.md). Each file belongs to that worktree's lane and branch; never share, link, commit, or seed it from another lane. Reuse an equivalent local status file rather than creating a competing file. Adoption supplies a continuity need; it does not require a board or a separate handoff for every task.
 
-Track the work when **any** apply:
+Make adoption explicit in the repository's agent instructions, through `project-instructions`. A suitable rule is:
 
-- it will likely span sessions;
-- it has multiple meaningful stages or an approval / review gate;
-- it is blocked by a dependency or external decision;
-- multiple agents, worktrees, or languages must be coordinated;
-- it carries consequential scientific, methodological, architectural, or
-  reproducibility decisions;
-- failure or abandonment should stay visible; or
-- the owner explicitly asks to track it.
+> Read this worktree's local `STATUS.md` first when orienting or resuming for a quick view of active work and next steps. Maintain it at meaningful checkpoints and explicit handoffs using `project-system`; keep it ignored and limited to this lane's current work.
 
-Treat work as **routine** when it is small, immediately completable, needs no
-handoff or blocker tracking, introduces no consequential independent rationale,
-and is fully explained by tests, docs, the diff, and Git history.
+Add `/STATUS.md` to the repository ignore rules. When absent, initialize it from the template and inspected checkout state. When reusing a lane for a new task or branch, retain needed evidence in its durable home, then refresh the status and remove obsolete work. Ignored files survive branch switches; check lane and branch identity even when the file already exists.
 
-When every change becomes a task, re-apply this gate and strip ceremony from
-routine work. When important work has bypassed the board, admit it as soon as
-continued visibility becomes necessary.
+For migration from a tracked status file, preserve each checkout's copy outside the tracked path before removing it from tracking or merging that removal. Restore each copy in its owning lane and verify it is ignored and untracked. Follow repository scratch and retention rules for backups. Do not overwrite another lane's copy; branches predating the policy can still track the path and require explicit collision handling on checkout.
 
----
+### Updating status
 
-## Stage 1A — Routine work (no artifacts)
+Update when the objective, progress, blockers, settled decisions, validation, or next action materially changes. Also update on an explicit request to handoff, save progress, switch tools, or pause, including unfinished work. Batch related changes and skip writes when nothing material changed. Do not depend on a final session update: sessions may end unexpectedly.
 
-```
-request → inspect → change → validate → commit / report
-```
+1. Identify the repository from the task and checkout; clarify only if ambiguous.
+2. Read the lane status and relevant existing task records. Check the current branch, `HEAD`, relevant working changes, and validation evidence.
+3. Update affected sections and remove obsolete statements and resolved blockers. Preserve relevant owner-authored context. Record the observed short `HEAD` SHA in **Context**. Include **Working changes** only when uncommitted work matters for resumption. Name the relevant repository-relative paths and what remains unfinished. Cover only work actually active on this lane, with one concrete next action. Omit other lanes, task-board inventories, and unrelated completed or landed work.
+4. Link authoritative plans, decisions, and evidence instead of duplicating their contents. Task records own task state; Git owns branch state. Keep durable decisions and verification evidence in their owning records or committed documentation, not solely in ignored status.
+5. Follow existing Git and retention policies. Status maintenance changes only the current checkout's ignored file; it does not authorize commits, pushes, deployment, or cross-repository writes. Tools using the same checkout see it.
 
-Create no task ID, board item, or draft note. If routine work
-exposes a larger issue, finish the safe local change and apply the admission
-gate to the follow-up. If it reveals a reusable lesson, update the right
-durable document directly (see promotion table).
+Keep the status short enough to scan in about a minute. Include lane and branch, repository-relative paths, portable commands, and an update timestamp with timezone. Exclude secrets and machine-specific paths; continuation must not depend on a prior transcript. Distinguish implemented, verified, committed, and merged work. Record relevant checks actually performed, their scope or revision, and remaining uncertainty. Omit irrelevant template sections rather than padding them.
 
----
+Routine maintenance needs no announcement. For an explicit handoff, report the file location and a short continuation instruction, such as `Continue with <project>; read its STATUS.md`.
 
-## Stage 1B — Admit a tracked task
+### Resuming work
 
-Use the `todo-board` skill to add the item — it owns the board mechanic
-(ID allocation, `backlog` / `active` / `blocked` states, `queue` ordering, the
-Overview callout, worktree reservation). It writes one note to `dev/tasks/`; the
-`dev/TODO.base` or generated `dev/TODO.md` view follows from it.
+1. Read the lane status, applicable repository instructions, and relevant linked records.
+2. Compare the recorded branch and, when present, commit with the current branch and `HEAD`. Inspect the working changes and affected files even if the commit matches. Reconcile material discrepancies before relying on the saved state.
+3. Treat status as context, not new authorization or proof that checks remain valid.
+4. Briefly state the current position and continue the requested work. Ask only when an unresolved choice materially affects scope or correctness.
 
-Long-form backing material for the task goes in `dev/drafts/`, pointed at by the
-note's `doc:` field — see Stage 2. Load `todo-board` for anything about the board
-itself; this reference covers only what surrounds it.
+### Retention
 
----
+The lane status is maintained current, not an accumulating session log. Keep durable decisions and evidence in their owning records. Before task closure, replace or remove status links to temporary records; preserve any needed context in its durable home. Keep the local status after individual tasks close, stating the remaining focus or that no work is active.
 
-## Stage 2 — Work and hand off
+## Live task records and history logs
 
-Create `dev/drafts/<task-id>-<slug>.md` **only** when information must survive
-the current conversation or pass between sessions, runtimes, or agents. Keep
-decisions, checkpoints, evidence pointers, and open issues — not a transcript.
-Template: `assets/handoff.md`.
+When a task record (brief, task note, or lane status) has a companion history log, the record alone must suffice to resume: status, current deliverable and its freshness, pending actions, blockers, owner decisions, and one next action. The log holds dated, append-only history and evidence; it carries no pending action, live status, or undated "current" section. At each checkpoint:
 
-A handoff note that changes runtime or session must state:
+1. Promote any pending item (a rebuild, a decision, a known-stale output) from the log or session into the record before stopping.
+2. Mark superseded log text as dated history instead of editing it to look current.
+3. Keep one home per fact: no section that restates the next action, and no current-state claim that the record defers to the log.
 
-- objective;
-- current state;
-- settled decisions and constraints;
-- branch / worktree and relevant files;
-- validation already performed and exact results;
-- one concrete next action; and
-- blockers or stop conditions.
+Before relying on a record, reconcile it with the files it names; a pending item found only in a log is a record defect to fix first.
 
-Use the project-root `.tmp/` (gitignored) for disposable logs, generated
-reports, and scratch.
-Use `dev/scripts/` for tracked developer and exploratory scripts worth sharing.
-Casual reasoning that need not survive the session stays in the conversation and
-creates no file. If a handoff is incomplete, stop and reconstruct state from
-Git, tests, and artifacts before editing.
+## Handoff and work
 
----
+Use `assets/handoff.md` only when the current task record cannot already carry the needed state. Keep the packet short: outcome, current revision or files, settled decisions, exact checks and results, blockers, and one next action. Link evidence rather than copying logs or transcript history. Review completion may leave implementation active.
 
-## Stage 3 — Multi-agent work (when it pays)
+When the user specifies the next session's focus, tailor the handoff to that outcome while preserving relevant constraints and unresolved blockers. Include skill suggestions only when they provide useful routing context the receiving agent would otherwise lack; explain their relevance and treat them as recommendations, not new authority.
 
-Every multi-agent run has one orchestrator. Reusable multi-stage processes live
-in `dev/workflows/<slug>.md` and define tool-neutral role owners, inputs,
-outputs, and observable gates. Runtime-specific definitions under `.claude/` and
-`.codex/` are thin adapters, never a second source of project decisions.
+For substantial dependent implementation, load `phased-execution.md`. Use `agent-routing` for specialist delegation and the host's authority rule for agent count; `git-workflow` handles isolation and landing. A workflow spec, when one exists, retains its own stages and gates through `workflow-driver`.
 
-Use extra agents only for substantial, self-contained exploration,
-implementation, testing, review, or competing hypotheses. Avoid them for quick
-fixes, sequential same-file work, and tasks needing continuous shared context.
+## Outcome and closure
 
-For concurrent writes: one branch and worktree per agent; partition files
-before work begins; prevent concurrent edits to the same files; separate
-consequential implementation from review; land verified changes sequentially
-through the orchestrator. If agents collide, stop writes, preserve each branch,
-repartition, then integrate sequentially.
+Verify the user-facing outcome and report exact commands/results. At closure, identify any unique rationale, evidence, or rule a future reader needs and place it in its maintained or retained home. An adopted board retains the task folder under `dev/tasks/_completed/`, so only maintained rules need promoting. Repoint editable links. Leave the records of a past design-review run unchanged. Let the installed board perform its own closure and link rewriting; do not repeat its ID, queue, or Git algorithm here. Where no board exists, complete the project's existing record without inventing one.
 
----
+Route a reusable lesson once:
 
-## Stage 4 — Validate
-
-Run the narrowest relevant documented checks first, then broader checks
-proportional to risk. Scientific work records method-specific validation,
-assumptions, and evidence alongside software checks. Report exact commands or
-checks and their outcomes — never only "validated" or "looks correct."
-
----
-
-## Stage 5 — Close and promote
-
-At task closure:
-
-1. Route each durable lesson to one authoritative destination (table below).
-   Closing removes the task note, so anything that must outlive the item needs a
-   home **before** you close — a decision record, `AGENTS.md`, the changelog, or
-   a follow-up item. Git history keeps the rest recoverable.
-2. If the task shipped a user-facing feature or behaviour change, add one
-   feature-level line to the root changelog — `CHANGELOG.md`, or `NEWS.md` for R
-   packages — under `[Unreleased]` / the development version, linking the
-   decision record instead of duplicating detail. Skip for internal-only work.
-3. Add admitted follow-ups through `todo-board`.
-4. Before the task's transient drafts go, **grep the repo for each filename**. A
-   note that a test, module, config, or tracked document cites is
-   source-of-record, not a draft: promote it to a durable location and update
-   every citation in the same commit. Never let closure delete it. Citations
-   usually live in docstrings and prose, so deleting one breaks provenance
-   silently and no test fails. Clear the note's `doc:` field to keep a draft
-   deliberately.
-5. Close through `todo-board` — it appends one `dev/LOG.md` row, `git rm`s
-   the task note together with its eligible tracked `doc:` draft, and compacts
-   the queue. Use `--outcome dropped` or `superseded` for an abandoned item.
-6. Commit implementation and closure together where practical, adding
-   `Task: <task-id>` to the commit body.
-
-Deliberately stopped work closes with `--outcome dropped`; when the reason would
-prevent repeated investigation, record it where it will be found — a decision
-record or the relevant document — not in the task note, which the close removes.
-
----
-
-## Stage 6 — Review
-
-Two classes:
-
-- a **periodic** project-health review at a project cadence (monthly default);
-- a **milestone** review at releases, model / analysis freezes, manuscript
-  submissions, major data updates, or comparable boundaries.
-
-A review is normally routine and produces a concise record under
-`dev/reviews/` (template: `assets/review.md`): evidence checked, material
-findings, actions, decisions / lessons, and the next review trigger. "No
-material findings" is valid. It becomes a tracked task only if conducting the
-review itself passes the admission gate.
-
-During a review, sweep `dev/drafts/`: every tracked temporary file must link to
-a live task or workflow run — promote, renew, or delete orphaned material. Fix
-routine findings directly; admit only work that crosses the task gate.
-
----
-
-## Improvement promotion
-
-Route each lesson once, then link rather than copy it into several documents.
-
-| Finding | Authoritative destination |
+| Need | Destination |
 |---|---|
-| One-off implementation detail | Git history only |
-| User-facing feature or behaviour change | Root `CHANGELOG.md` (or `NEWS.md` for R packages) |
-| Repeated agent mistake | `AGENTS.md` (via `project-instructions`) |
-| Stable agent-facing convention | `AGENTS.md` (via `project-instructions`) |
-| Stable human-facing convention, maintainer, architecture, or operational reference | `dev/reference/` (via `project-reference-docs`) |
-| Consequential technical / scientific choice | `dev/decisions/` (via `design-document`) |
-| Repeatable multi-stage procedure | `dev/workflows/` (maintained-current) |
-| Milestone-specific design, validation, or review snapshot | `dev/milestones/` or `dev/reviews/` (frozen-with-supersession) |
-| New unfinished work | A `dev/tasks/` board item (through `todo-board`), only after admission |
-| Reusable cross-project lesson | Candidate for promotion into the brain |
+| One-off detail | Git history |
+| User-visible behavior | Root changelog when project policy calls for it |
+| Agent instruction | `project-instructions` / `AGENTS.md` |
+| Current maintainer guidance | `software-documentation` / project reference home |
+| Consequential decision | `design-document` / project decision record |
+| New unfinished work | Existing task mechanism, if admission passes |
 
----
+## Project review
 
-## Acceptance signals
-
-The workflow is healthy when:
-
-- an agent starting from the repo can identify live tracked work without reading
-  conversation history;
-- a routine small fix completes with no task artifacts;
-- an admitted task has exactly one `dev/tasks/` note and, on closure, one
-  `dev/LOG.md` row and no stale draft;
-- a handoff lets the next runtime continue without the previous transcript;
-- validation records name exact checks and outcomes;
-- consequential decisions carry alternatives and consequences in `dev/decisions/`;
-- Claude and Codex receive the same core guidance; and
-- concurrent writing agents never share a branch or worktree.
+Run a health or milestone review only when requested by the user, required by project policy, or specified by an accepted plan. There is no automatic milestone or monthly trigger. Check the material evidence for that review; fix routine findings only when remediation is already authorized. Otherwise present the findings and needed owner decision. Admit only unfinished work meeting the durable gate. Retain `assets/review.md` only for an identified future reader or evidence need. The review's lifecycle follows its home and stated reader; add an explicit lifecycle label only when ambiguity matters. A review does not automatically become a tracked task.

@@ -19,30 +19,52 @@ The link/HTML cell builders every block reuses live in **Common cell builders** 
 The link builders and the HTML-stripper that most row builders reuse. Keep these at the top of any `dataviewjs` block that emits HTML cells. All are **string** builders — they concatenate into a cell's `innerHTML`, including the sortable view's cells (which are all `innerHTML`).
 
 ```js
+// Text and quoted attributes are data; callers pass unescaped strings.
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[c]);
+
 // Internal link (Obsidian binds click on .internal-link[data-href]).
 const link = (path, label) =>
-  `<a data-href="${path}" href="${path}" class="internal-link">${label}</a>`;
+  `<a data-href="${esc(path)}" href="${esc(path)}" class="internal-link">${esc(label)}</a>`;
 
 // External link (off-vault http(s) destinations: GitHub, vendor docs, etc.).
 const xlink = (url, label) =>
-  `<a href="${url}" target="_blank" rel="noopener" class="external-link">${label}</a>`;
+  `<a href="${esc(url)}" target="_blank" rel="noopener" class="external-link">${esc(label)}</a>`;
 
 // Off-vault FILE link (a target outside the vault — a project folder, a config
 // file on disk). The internal-link/data-href pattern can't resolve it; use an
 // absolute file:// URI + .external-link. fileUri joins a base dir + relative
 // path (rel = "" links the base dir itself).
-const fileUri = (base, rel) =>
-  "file:///" + String(rel ? `${base}/${rel}` : base).replace(/^\/+/, "");
+function fileUri(base, rel = "") {
+  const root = String(base).replace(/\\/g, "/");
+  if (!/^(?:[A-Za-z]:\/|\/)/.test(root)) {
+    throw new Error("fileUri requires an absolute base path");
+  }
+  const path = rel ? root.replace(/\/+$/, "") + "/" + String(rel).replace(/\\/g, "/") : root;
+  // Encode path segments, preserving only drive-colon and UNC host syntax.
+  const parts = path.split("/").map(encodeURIComponent);
+  if (/^[A-Za-z]:\//.test(path)) parts[0] = path.slice(0, 2);
+  return path.startsWith("//")
+    ? new URL("file://" + parts.slice(2).join("/")).href
+    : new URL("file:///" + parts.join("/").replace(/^\/+/, "")).href;
+}
 const flink = (base, rel, label) =>
-  `<a href="${fileUri(base, rel)}" target="_blank" rel="noopener" class="external-link">${label}</a>`;
+  xlink(fileUri(base, rel), label);
 
-// Strip HTML for sort/filter comparison.
-const plain = (html) => String(html ?? "")
-  .replace(/<br\s*\/?>/gi, " ")
-  .replace(/<[^>]*>/g, " ")
-  .replace(/\s+/g, " ")
-  .trim();
+// Inert parsing decodes entities once, retaining literal <...> in labels.
+function plain(html) {
+  const template = document.createElement("template");
+  template.innerHTML = String(html ?? "");
+  for (const el of template.content.querySelectorAll("*")) {
+    el.prepend(" ");
+    el.append(" ");
+  }
+  return template.content.textContent.replace(/\s+/g, " ").trim();
+}
 ```
+
+Link labels are literal text, never nested HTML. Compose intentional cell markup around the returned anchor. `plain()` decodes entities for sorting, search, and chip matching; use the same helper in row builders and the sortable view. URLs must be appropriate destinations chosen by the caller; escaping protects HTML syntax, not URL scheme policy. `fileUri` accepts native absolute paths (drive, POSIX, or UNC), with an optional relative child path; pass raw paths, not pre-encoded URIs.
 
 **`file://` links open from `innerHTML` — the click handler is delegated.** Obsidian catches clicks on `a.external-link` at the container, so an absolute `file:///…` anchor opens the target in the OS whether it was set via `innerHTML` (the `flink` string above, incl. inside a sortable-view cell) or built with `createEl`. The one thing that does **not** open is a **relative** `<a href>` — always build an absolute `file:///` URI (that's what `fileUri` enforces).
 
@@ -136,7 +158,7 @@ const cell = scorePill(item.score, item.grade);
 
 ## Status palette (which glyph means what)
 
-A small fixed vocabulary keeps every status column on the dashboard legible at a glance. Document it in the abstract callout legend and reuse the same glyphs everywhere.
+A small fixed vocabulary keeps every status column on the dashboard legible at a glance. Explain each glyph with a word beside it, hover text or the callout legend, and reuse the same glyphs everywhere.
 
 | Semantic | Glyph | Notes |
 |---|---|---|
@@ -148,7 +170,7 @@ A small fixed vocabulary keeps every status column on the dashboard legible at a
 | **info / neutral** | `🔵` | Optional fourth severity tier when a column needs it. |
 | **not applicable / exempt** | `—` (em dash) | Render plain text; no glyph. |
 
-**Don't introduce new colours without documenting the semantic.** Purple, orange, brown, yellow squares all exist in the emoji palette but reading them requires a legend. Pick from the vocabulary above, or extend the legend when a genuinely new state needs a marker.
+**Don't introduce new colours without documenting the semantic.** Purple, orange, brown, yellow squares all exist in the emoji palette but a reader cannot guess their meaning. Pick from the vocabulary above, and explain any new marker a genuinely new state needs.
 
 ### Gray external swatch (inline-block, size-matched to 🟦)
 
@@ -198,7 +220,7 @@ function backingCell(bg) {
       path = String(entry);
       label = path.split("/").pop().replace(/\.md$/, "");
     }
-    links.push(`<a data-href="${path}" href="${path}" class="internal-link" title="backing: ${path}">${label}</a>`);
+    links.push(`<a data-href="${esc(path)}" href="${esc(path)}" class="internal-link" title="backing: ${esc(path)}">${esc(label)}</a>`);
   }
   return `<span class="dashboard-backing-links">${links.join(", ")}</span>`;
 }

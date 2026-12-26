@@ -1,56 +1,37 @@
 # AGENTS.md
 
-> **Canonical.** Source-of-truth agent instructions for **{{ project_name }}**.
-> Codex reads this file directly; `CLAUDE.md` imports it.
-
 ## Overview
 
 {{ description }}
 
-See `README.md` for project orientation and the repository map.
+For first-encounter orientation and the repository map, see `README.md`.
 
-## Instruction boundary
+## Key Commands
 
-Keep only repo-specific rules that change an action before another file opens:
-exact verification entry points, non-obvious guardrails, and `read when`
-pointers. Route current architecture, conventions, and operational lookup to
-`dev/reference/`; procedures to `dev/workflows/`; rationale to
-`dev/decisions/`; history to `dev/LOG.md`, `dev/reviews/`, or
-`dev/milestones/`; and unfinished material to `dev/drafts/`. Link instead of
-copying.
-
-## Commands
-
-{# Keep only exact commands an agent needs to verify its own changes. Execute
-   each command in this repository's documented shell before retaining it. #}
+For setup and verification commands, see [README Development](README.md#development).{% if kind == 'analysis' and not analysis_languages %} No build or test commands are configured yet; document them there when the project gains executable behavior.{% endif %}
 
 ## Repo-specific rules
+{#- Keep only rules an agent would likely violate without this instruction:
+   exact verification entry points and non-obvious guardrails. Do not restate
+   language defaults, dependency inventories, architecture, schemas, history,
+   or guidance already owned by a referenced document. Link instead of copying. #}
 
-{# Keep only rules an agent would likely violate without this instruction.
-   Do not restate language defaults, dependency inventories, architecture,
-   schemas, history, or guidance already owned by a referenced document. #}
-
-Generated results, figures, and model outputs go in the project-root `output/`
-(gitignored). Disposable scratch goes in the project-root `.tmp/`, never under
-`dev/`.
-
+- Generated results, figures, and model outputs go in the project-root `output/` (gitignored).
+{% if board_view != 'none' %}- Task notes and their task-owned material live in `dev/tasks/<id>/`; closed tasks stay under `dev/tasks/_completed/`. Adopt the board before the first capture (`dev/README.md` § Board).
+{% else %}- Use the project's existing task mechanism when work needs a durable handoff; do not introduce a board solely for a handoff.
+{% endif %}
 ## Workflow
 
-- Run the narrowest relevant command under **Commands** after making changes.
-- Read `dev/README.md` before creating or moving a task, draft, decision,
-  reference, workflow, review, or milestone artifact.
-- Use the `todo-board` skill for board operations. Do not assume a bare
-  `todoboard` executable exists unless this project documents one above.
-- Report files changed, exact checks run, outcomes, and unresolved risks.
+- Choose relevant verification from the documented commands and project requirements.
+{% if board_view != 'none' %}- Use the `todo-board` skill for board operations. Do not assume a bare `todoboard` executable exists unless this project documents one.
+{% endif %}- Report files changed, exact checks run, outcomes, and unresolved risks.
 
 ## References
 
-- `README.md` — read for first-encounter orientation and the repository map.
-- `dev/README.md` — read before operating project-meta documents or the task
-  lifecycle.
+- Before creating or moving a task, reference, decision, review, evidence, or scratch file, read `dev/README.md`.
 
-{# Add only existing references, each with one terse trigger cue:
-   - `dev/reference/<topic>.md` — read when changing <affected area>.
-   - `dev/workflows/<workflow>.md` — read before running <workflow>.
-   - `dev/decisions/<record>.md` — read before revisiting <decision>.
-   Never add a bare path list or inline the referenced document. #}
+{# Add only existing references, task context first and path last:
+   - For <lookup context>, see `dev/reference/<topic>.md`.
+   - Before <action>, read `dev/reference/<workflow>.md`.
+   Never add a bare path list or inline the referenced document.
+   Add a Hard Constraints section only for high-impact, difficult-to-reverse mistakes. #}

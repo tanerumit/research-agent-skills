@@ -17,6 +17,7 @@ Public API:
     USE_VT (bool, evaluated once at import — cursor control, ignores NO_COLOR)
     USE_ASCII (bool, evaluated once at import — glyphs degrade to ASCII)
     green / yellow / red / cyan / magenta / dim / bold   colour wrappers
+    identity / category                            text roles: blue identity, gray category/detail
     glyph(ch)                                      non-ASCII glyph → ASCII when USE_ASCII
     status_glyph(state)                            coloured ✓ ○ ↑ ⚠ ✗ (→ [ok] [--] [up] [!!] [XX])
     fmt_path(p)                                    cwd-relative > ~-prefixed > absolute
@@ -79,7 +80,7 @@ from pathlib import Path
 #: so compare this against upstream before editing a consumer's console surface.
 #: A copy with NO `__version__` at all predates the marker and is therefore
 #: older than every version that carries one.
-__version__ = "0.12.0"
+__version__ = "0.18.0"
 
 # Prefix for this module's optional env-var overrides. Neutral by default so the
 # module vendors cleanly into any project; a consumer can rebrand every override
@@ -251,6 +252,13 @@ def dim(s):     return _c(str(s), "2")
 def bold(s):    return _c(str(s), "1")
 
 
+# Text roles (presets.md / plain-layout.md): an identity names an actual
+# project, artifact, dataset, or test and is bright blue (ANSI 94) at any depth;
+# a category label or detail is gray. Matches `brain`'s shared formatter.
+def identity(s): return _c(str(s), "94")
+def category(s): return dim(s)
+
+
 # ---------------------------------------------------------------------------
 # Status glyph vocabulary — the health / report states of a diagnostic or
 # status command (`✓ ○ ↑ ⚠ ✗`), distinct from the diff / change glyphs
@@ -293,7 +301,7 @@ def fmt_path(p) -> str:
     p = Path(p)
     s = str(p).replace("\\", "/")
     home = str(Path.home()).replace("\\", "/")
-    if s.startswith(home):
+    if s == home or s.startswith(home + "/"):
         s = "~" + s[len(home):]
     try:
         rel = os.path.relpath(p, Path.cwd()).replace("\\", "/")

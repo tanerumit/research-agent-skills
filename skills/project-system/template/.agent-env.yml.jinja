@@ -1,0 +1,9 @@
+# Launcher selection; keep paths repository-relative and adapt to the project runtime.
+{% if uses_pixi %}manager: pixi
+environment: default
+manifest: pixi.toml
+{% elif (kind == 'r-package' and not with_python) %}manager: system-r
+{% elif kind == 'python-package' %}manager: venv
+path: .venv
+{% else %}manager: inherit
+{% endif %}

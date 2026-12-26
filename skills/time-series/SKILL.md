@@ -4,11 +4,14 @@ description: >
   Use when analyzing, validating, modeling, or forecasting temporal
   sequences. Trigger when time series, forecast, ARIMA, state-space,
   ACF/PACF, stationarity, decomposition, spectral analysis, walk-forward
-  validation, persistence, change point, regime shift, streamflow,
-  precipitation, or climate-index series appear. Invoke when temporal
-  dependence matters.
+  validation, persistence, change point, regime shift, Mann-Kendall or Sen
+  trend tests, streamflow, precipitation, or climate-index series appear.
+  Invoke when temporal dependence matters. Not for choosing or interpreting
+  streamflow-regime indicators for a decision (`hydro-indicators`), sim-vs-obs
+  model fit (`hydrologic-modeling`), or projection change factors
+  (`climate-projections`).
 theme: modeling
-version: v0.2.1
+version: v0.3.1
 ---
 
 # Time Series
@@ -19,13 +22,11 @@ Statistical time-series methods for hydrology and climate: temporal structure, s
 
 ## Non-Goals
 
-- Use `weathergenr` for the R weather-generator engine that produces stress-test ensembles.
-- Use `hydro-model-validation` for observed-vs-simulated model output assessment.
+- Use `weather-generation` for designing and validating synthetic weather ensembles.
+- Use `hydrologic-modeling` for observed-vs-simulated model output assessment.
+- Use `hydro-indicators` to select and interpret streamflow-regime indicators (eflows, low flow, drought, flood frequency); this skill supplies the temporal statistics beneath them.
 - Use `climate-projections` for projection horizons, scenarios, calendars, and change factors.
 - Use language discipline skills for implementation details.
-- Treat the role/skill boundary as methods reference versus deliverable ownership.
-
-Methods skill. Reference for the statistical and methodological tools applied to univariate and multivariate temporal data — particularly in hydrological and climate contexts where persistence, seasonality, regime shifts, and ensemble structure dominate.
 
 ## When to use
 
@@ -37,7 +38,7 @@ Methods skill. Reference for the statistical and methodological tools applied to
 ## When **not** to use
 
 - Skip for pure cross-sectional / iid data — the methods here assume temporal ordering matters.
-- Skip for decision support / scenario exploration where time is incidental rather than structural — see `what-if-oracle` or `scientific-exploration` instead.
+- Skip for decision support or scenario analysis where time is incidental rather than structural; `climate-stress-testing` and `robustness-metrics` cover those.
 
 ## Preliminaries — always check first
 
@@ -66,74 +67,44 @@ Use **STL** (`stats::stl`) by default — it's robust to outliers, allows non-co
 - **Significance bands** at ±1.96/√n. Don't over-interpret single-lag spikes within a long ACF.
 - **Ljung-Box** for joint independence over multiple lags. Common diagnostic on residuals.
 
+### Trend significance under serial dependence
+
+Mann–Kendall p-values and Sen slope intervals assume independent years; positive persistence inflates false trends and narrows intervals.
+
+- **Correct the variance on the Sen-detrended series**, and use the same corrected variance for the p-value and the Sen rank interval.
+- **On short annual records (about 30–50 years), prefer a lag-1 effective-sample-size correction with bias-corrected r₁** [@yue-wang-2004]. The Hamed–Rao correction [@hamed-rao-1998] counts only autocorrelations passing a significance screen, which at these lengths ignores most real dependence and undercorrects.
+- **Verify the chosen correction before reporting:** simulate AR(1) series at the record length with φ spanning the observed r₁, then check that the 5 % false-positive rate and 95 % interval coverage land near nominal.
+
 ## Change-point / regime-shift detection
 
-A distinct diagnostic from trend: *did the generating process change, and when?* Change-point detection (hydrology: **regime shift** / **step change**) marks the onset of non-stationarity — after a shift the record is no longer one homogeneous sample and design statistics over the full period are biased [@killick-2014]. Applications: streamflow regime shifts, climate-index phase/step changes, precipitation baseline departures.
+A distinct diagnostic from trend: *did the generating process change, and when?* After a shift the record is no longer one homogeneous sample, and design statistics over the full period are biased.
 
-- **Decide abrupt vs. gradual first.** A change-point test models piecewise-constant segments with abrupt jumps; a trend test models smooth monotonic drift. Each has poor power against the other — a step-detector on a trending series plants a spurious break mid-record; a trend test on a stepped series reports a misleading "trend" [@pettitt-1979]. Hydroclimatic steps are often circulation-driven regime switches, not drifts [@kiem-2010].
-- **Place the method on three axes:** single vs. multiple changes; what changes (mean / variance / full distribution); offline (retrospective) vs. online (sequential) [@killick-2014].
-
-| When | Family (R package) | Why |
-|---|---|---|
-| Single step in the mean of a skewed hydrological series, unknown time | **Pettitt** (`trend::pettitt.test`) | Distribution-free rank test, robust to non-normality; one change only, weak against trends / multiple breaks [@pettitt-1979; @pohlert-trend] |
-| Real-time monitoring — signal a shift with minimal delay | **CUSUM** (`strucchange` fluctuation tests) | Sequential cumulative-sum design; also used retrospectively on regression residuals [@page-1954; @zeileis-2002] |
-| *Whether / where* a change occurred matters more than a point estimate | **Bayesian bcp** (`bcp`) | Posterior probability of change per position; strong on short blocks / outliers, assumes Gaussian [@barry-hartigan-1993; @erdman-2007] |
-| Shift in a regression relationship or trend, multiple unknown breaks | **Bai–Perron** (`strucchange::breakpoints`) | Estimates number + dates of coefficient breaks; sequential-supF or BIC selection [@bai-perron-1998; @bai-perron-2003] |
-| Many changes in mean / variance of a long univariate record | **PELT** (`changepoint::cpt.*`) | Exact global segmentation at near-linear cost; penalty (SIC/BIC) sets the count [@killick-2012; @killick-2014] |
-| Distributional or multivariate change, minimal assumptions | **Energy-statistic ecp** (`ecp::e.divisive`) | Detects any distributional change incl. higher moments / dependence; quadratic, ≤ a few thousand obs [@james-2015] |
-
-- **Check the penalty** — the crux of any multiple-change analysis: too low plants spurious short segments. Verify by plotting the fitted segmentation [@killick-2014].
-- **Select on data resembling yours, not on general rules.** On noisy US peak-streamflow records, parametric *and Bayesian* methods underperformed even after log-transform and most nonparametric methods over-detected; the simple Pettitt test was most effective for location shifts, the Mood test for scale [@ryberg-2020]. `bcp` wins on low-noise short-block simulations [@erdman-2007] yet loses to Pettitt on noisy streamflow [@ryberg-2020] — performance is data-dependent, so benchmark against simulated ground truth or records with documented change points [@ryberg-2020].
+- **Decide abrupt versus gradual first.** A change-point test and a trend test each have poor power against the other: a step detector on a trending series plants a spurious mid-record break, and a trend test on a stepped series reports a misleading trend.
+- Before choosing a method, setting a penalty, or reporting a break, load [`references/change-point-detection.md`](references/change-point-detection.md) for the method table, the penalty check, and the evidence on which tests hold up on noisy streamflow.
 
 ## Model classes
 
-Pick by the structure observed in step 1, not by familiarity.
+Pick by the structure observed in the preliminaries, not by familiarity.
 
-### ARIMA family
+| Observed structure | Family |
+|---|---|
+| Short-memory dependence, with or without seasonality | ARIMA / SARIMA, ARIMAX with regressors |
+| Latent trend, time-varying coefficients, gaps, measurement error | State-space / structural (Kalman) |
+| Periodicity, or frequency content that varies in time | Spectral, wavelets |
+| Slowly decaying ACF (Hurst > 0.5; common in streamflow and climate indices) | ARFIMA, long-memory |
+| Many series and a pattern that is hard to specify | Machine learning, benchmarked against naïve and ARIMA |
 
-- **AR(p)** — current value depends on its own recent past.
-- **MA(q)** — current value depends on recent shocks.
-- **ARMA(p,q)** — combination, stationary case.
-- **ARIMA(p,d,q)** — non-stationary, differenced `d` times to achieve stationarity.
-- **SARIMA(p,d,q)(P,D,Q)ₛ** — adds seasonal AR/MA terms at lag `s`.
-- **ARIMAX** — exogenous regressors added.
-
-Use Box-Jenkins methodology: identify (ACF / PACF), estimate (`stats::arima` or `forecast::Arima`), diagnose (residual ACF, Ljung-Box, normal Q-Q), forecast.
-
-### State-space / structural
-
-- **Unobserved components models** — local level, local trend, seasonal, cycle, regression. Captures structural change explicitly.
-- **Kalman filter / smoother** — handles missing data, measurement error, time-varying parameters.
-- **Tools:** `KFAS`, `dlm`, `bsts` (Bayesian).
-
-Use to expose latent structure (trend uncertainty, time-varying coefficient) or when data has irregular gaps.
-
-### Spectral
-
-- **Periodogram** for frequency content. Smooth (Daniell or Bartlett) before inspection.
-- **Cross-spectrum / coherence** for two-series relationships.
-- **Wavelets** when frequency content varies in time (climate teleconnection bands waxing and waning).
-- **Tools:** `stats::spec.pgram`, `WaveletComp`, `biwavelet`.
-
-### Long-memory / fractional
-
-For series with slowly-decaying ACF (Hurst > 0.5 — common in streamflow, climate indices):
-
-- **ARFIMA(p,d,q)** with fractional `d` ∈ (0, 0.5).
-- **Hurst exponent** estimation (R/S, DFA).
-- **Tools:** `arfima`, `fracdiff`.
-
-### Machine learning models
-
-LSTM, transformers, foundation models (TimesFM, etc.) — appropriate with many series and a pattern that is hard to specify. **Always benchmark against** persistence and a simple ARIMA / SARIMA — failing to beat persistence is a red flag, not a methodological inconvenience.
+Load [`references/model-classes.md`](references/model-classes.md) for each family's variants, fitting procedure, and R tools.
 
 ## Calibration / validation discipline
 
-- **Never random-shuffle a time series.** Holdout *in time*: train on the past, validate on the future.
-- **Walk-forward / expanding-window cross-validation** for short series. Refit at each step.
+- Preserve temporal dependence in evaluation; random-shuffled folds can leak information and overstate skill.
+- **Forecasting:** train on the past and test future targets, using holdout or rolling/expanding forecast origins with refitting at each origin; choose splits for the series length and forecast horizon ([Hyndman & Athanasopoulos](https://otexts.com/fpp3/toolbox.html#time-series-cross-validation)).
+- Fit imputation, scaling, decomposition, feature selection, and tuning within each training fold. Apply learned transforms to validation data without refitting; full-record smoothing or decomposition can leak future information.
+- For forecasts, state origin, horizon, and information available at prediction time, including whether exogenous covariates are known or separately forecast. Use a gap where overlapping target windows or feature construction would leak information across the split; keep the final evaluation window untouched.
 - **Block bootstrap** to preserve dependence structure when generating CIs.
-- **Persistence baseline** (forecast = last observation, or seasonal naïve) is the floor every model must clear.
-- **Climatology baseline** (long-term seasonal average) is the second floor for climate / hydrology series.
+- **Forecast comparators:** persistence/seasonal naïve and, where relevant, climatology, computed from training data and evaluated at the same horizon and information set.
+- **Simulation or climate transfer:** use purpose-specific independent assessment that respects dependence, such as split samples or contrasting wet/dry or warm/cold periods (differential split-sample tests). Select a comparator suited to the simulation/transfer question; persistence is not a universal floor ([robustness assessment](https://doi.org/10.5194/hess-25-5013-2021)). Keep held-out targets out of calibration, preprocessing, and model selection; document the forcing information legitimately available.
 
 ## Forecasting metrics
 
@@ -157,8 +128,8 @@ For climate / hydrology validation, pointwise metrics under-test the model:
 - **Fitting on log-transformed data and reporting metrics on the back-transform** without a bias correction. The transform is not symmetric.
 - **Treating ARIMA residuals as independent without testing.** Run Ljung-Box.
 - **Using AIC / BIC across models with different `d`.** Information criteria are only comparable for models on the same data; differencing changes the data.
-- **Reporting CV scores from random shuffle.** Information leakage from the future. Always time-aware.
-- **Calling a model "skilful" without a baseline.** Skill is *relative*; persistence is the minimum yardstick.
+- **Reporting random-shuffle CV scores without accounting for dependence or leakage.** Use a design matched to forecasting, simulation, or transfer and preserve independent assessment.
+- **Calling a model "skilful" without an appropriate comparator.** For forecasts, include persistence or seasonal naïve at the relevant horizon; simulation/transfer needs a purpose-specific comparator.
 
 ## Tooling and bibliography
 
@@ -167,8 +138,8 @@ R packages (`forecast`, `fable`/`feasts`, `KFAS`, `WaveletComp`, `extRemes`, etc
 ## Verification
 
 - Confirm sampling regularity, missing timestamps, stationarity, dominant timescales, and baseline choice before model interpretation.
-- Use time-respecting validation such as holdout-in-time or walk-forward validation.
-- Check residual autocorrelation and compare forecasts to persistence or seasonal naive baselines.
+- Verify that the independent design matches the purpose: past-to-future origins for forecasts; dependence-aware split samples or climate contrasts for simulation/transfer.
+- Check residual autocorrelation; compare forecasts to persistence/seasonal naïve at the same horizon and information set, and simulations/transfers to their named appropriate comparator.
 - Report skipped diagnostics, invalid assumptions, untested baselines, and residual risk.
 
 ## Output
@@ -177,18 +148,6 @@ R packages (`forecast`, `fable`/`feasts`, `KFAS`, `WaveletComp`, `extRemes`, etc
 
 ## References
 
-Works cited by the change-point / regime-shift section. Established heuristics elsewhere in this skill rest on the textbook bibliography in [`references/tooling-and-bibliography.md`](references/tooling-and-bibliography.md) and stay uncited.
-
-- Bai, J., & Perron, P. (1998). Estimating and testing linear models with multiple structural changes. *Econometrica*, 66(1), 47–78.
-- Bai, J., & Perron, P. (2003). Computation and analysis of multiple structural change models. *Journal of Applied Econometrics*, 18(1), 1–22.
-- Barry, D., & Hartigan, J. A. (1993). A Bayesian analysis for change point problems. *Journal of the American Statistical Association*, 88(421), 309–319.
-- Erdman, C., & Emerson, J. W. (2007). bcp: An R package for performing a Bayesian analysis of change point problems. *Journal of Statistical Software*, 23(3), 1–13.
-- James, N. A., & Matteson, D. S. (2015). ecp: An R package for nonparametric multiple change point analysis of multivariate data. *Journal of Statistical Software*, 62(7), 1–25.
-- Kiem, A. S., & Verdon-Kidd, D. C. (2010). Towards understanding hydroclimatic change in Victoria, Australia – preliminary insights into the "Big Dry". *Hydrology and Earth System Sciences*, 14(3), 433–445.
-- Killick, R., & Eckley, I. A. (2014). changepoint: An R package for changepoint analysis. *Journal of Statistical Software*, 58(3), 1–19.
-- Killick, R., Fearnhead, P., & Eckley, I. A. (2012). Optimal detection of changepoints with a linear computational cost. *Journal of the American Statistical Association*, 107(500), 1590–1598.
-- Page, E. S. (1954). Continuous inspection schemes. *Biometrika*, 41(1–2), 100–115.
-- Pettitt, A. N. (1979). A non-parametric approach to the change-point problem. *Journal of the Royal Statistical Society: Series C (Applied Statistics)*, 28(2), 126–135.
-- Pohlert, T. (2023). *trend: Non-parametric trend tests and change-point detection* (R package version 1.1.6) [Computer software]. CRAN.
-- Ryberg, K. R., Hodgkins, G. A., & Dudley, R. W. (2020). Change points in annual peak streamflows: Method comparisons and historical change points in the United States. *Journal of Hydrology*, 583, 124307.
-- Zeileis, A., Leisch, F., Hornik, K., & Kleiber, C. (2002). strucchange: An R package for testing for structural change in linear regression models. *Journal of Statistical Software*, 7(2), 1–38.
+- Choosing a change-point method, setting its penalty, or reporting a break: [`references/change-point-detection.md`](references/change-point-detection.md)
+- Fitting or comparing a model family: [`references/model-classes.md`](references/model-classes.md)
+- Choosing an R package, finding a textbook, or resolving a `[@key]` to its full APA entry: [`references/tooling-and-bibliography.md`](references/tooling-and-bibliography.md)

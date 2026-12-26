@@ -1,48 +1,60 @@
 # Ensembles and uncertainty
 
-Load when constructing a projection ensemble, summarising one, or judging whether a reported spread represents uncertainty honestly. For which dataset families supply which members, see `datasets.md`; for the framing axis the ensemble is subset on, see `framing-and-products.md`.
+Load when constructing, selecting, weighting or summarizing a projection ensemble, or judging whether a reported spread represents uncertainty honestly. For which families supply which members, see `datasets.md`; for the framing axis, see `framing-and-products.md`.
+
+## Ensemble types
+
+Multi-model ensembles sample model uncertainty; single-model initial-condition large ensembles (SMILEs) sample internal variability but not structural differences; perturbed-parameter ensembles sample parameter uncertainty within one model and may understate total uncertainty. Many CMIP models share provenance and biases [@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021). CMIP and CORDEX are ensembles of opportunity, not designed samples [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
 
 ## The three-way partition
 
-Projection uncertainty decomposes into three sources, and their relative size depends on lead time and spatial scale [@hawkins-sutton-2009](bibliography.md#^hawkins-sutton-2009):
-
 | Source | What it is | When it dominates |
 |---|---|---|
-| Internal variability | Natural chaotic fluctuation of the climate system | Short lead times; small spatial scales |
-| Model (response) uncertainty | Different models' responses to the same forcing | Next few decades, at regional scales |
-| Scenario (forcing) uncertainty | Different emission pathways | Multi-decadal lead times |
+| Internal variability | Irreducible chaotic fluctuation, quantifiable from a model's members | Short horizons, small areas, high latitudes, land, extremes, precipitation |
+| Model (climate-response) uncertainty | Different responses to the same forcing; reducible in principle | Regional scales over the next decades, with internal variability |
+| Scenario uncertainty | Different pathways; a matter of societal choice | Multi-decadal horizons, with model uncertainty |
 
-AR6 WG1 Ch 4 uses the same decomposition and confirms that internal variability dominates any individual realization in the near term, remains substantial in the mid-term, and is still recognizable in the long term for many quantities ([@ipcc-ar6-wg1-ch4-2021](bibliography.md#^ipcc-ar6-wg1-ch4-2021); [@hawkins-sutton-2009](bibliography.md#^hawkins-sutton-2009)).
+Sources: [@hawkins-sutton-2009](bibliography.md#^hawkins-sutton-2009); [@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition); [@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021); [@ipcc-ar6-wg1-ch4-2021](bibliography.md#^ipcc-ar6-wg1-ch4-2021).
 
-Use the partition to decide what an ensemble needs to contain. A question dominated by scenario uncertainty needs multiple pathways; one dominated by internal variability needs multiple realizations of the same model, not more models.
+- Use the partition to decide what the ensemble needs: multiple pathways for scenario-dominated questions, multiple realizations of a model for variability-dominated ones *(practice; not source-backed)*.
+- For regional precipitation, scenario uncertainty is often small next to model uncertainty, and internal variability alone put two members of one model–scenario pair 1 °C apart in a regional 2081–2100 mean [@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021).
+- The Hawkins–Sutton polynomial method works globally (method bias under 20%) but can misattribute internal variability to model uncertainty at regional scale (up to 50%); prefer SMILE-based forced-response estimates ([@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition); [@ipcc-ar6-wg1-ch4-2021](bibliography.md#^ipcc-ar6-wg1-ch4-2021)).
+- Downscaling and adjustment add a further source that can exceed the scenario range for local precipitation metrics; see `downscaling-bias-adjustment.md` [@lafferty-sriver-2023](bibliography.md#^lafferty-sriver-2023).
 
-## What SMILEs changed
+## Internal variability and SMILEs
 
-A **SMILE** (single-model initial-condition large ensemble) is many runs of *one* model differing only in initial conditions, which lets internal variability be measured directly rather than inferred from a polynomial fit across a multi-model ensemble [@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition).
-
-- The Hawkins–Sutton framework holds well at global scales (method bias under 20%) but biases by up to 50% at local-to-regional scales — British Isles temperature, Sahel precipitation — where the polynomial-fit approach conflates internal variability with the forced response [@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition).
-- The *magnitude* of internal variability differs meaningfully between models, which can change which uncertainty source dominates a near-term projection [@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition).
-- Expect SMILEs to be scarce relative to multi-model archives. Where none is available for the region, state that internal variability is inferred rather than measured.
+- A projection from one simulation is affected by internal variability, which for hydrological variables can remain substantial at the end of the century. CMIP and CORDEX archives cannot easily separate it from model uncertainty; SMILEs can, if their variability is realistic [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
+- Models differ considerably in the magnitude of internal variability, so validate it; SMILEs can also estimate forced changes in variability [@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition).
+- Where no SMILE covers the region, state that internal variability is inferred rather than measured *(practice; not source-backed)*.
 
 ## Spread is not the full uncertainty
 
-- Report multi-model ensemble spread as one component, not as the regional uncertainty. AR6 WG1 Ch 10 is explicit that spread alone is not a full measure, and that SMILE-augmented ensembles plus **storylines** — physically self-consistent narratives of plausible regional change — are needed to characterise low-likelihood, high-impact outcomes ([@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021); [@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition)).
-- Add a storyline when a decision is sensitive to a tail the ensemble range does not populate. A storyline complements the range; it does not replace it and carries no likelihood [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
+- Multi-model spread covers only part of model uncertainty: models share structure and miss processes, the multi-model mean can be physically implausible, and opposite plausible regional responses are dampened into "non-robust" ([@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021); [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021)).
+- Historical spread is not a proxy for future spread, and good historical performance does not guarantee good projections [@katzenberger-2026-mme-guidelines](bibliography.md#^katzenberger-2026-mme-guidelines).
+- Multi-model means and medians mask local extremes and opposing trends; evaluate extremes separately [@katzenberger-2026-mme-guidelines](bibliography.md#^katzenberger-2026-mme-guidelines).
+- Use storylines conditioned on remote drivers, such as circulation outcomes, where dynamic change diverges between models; thermodynamic change is the more robust part. A storyline complements the range and carries no likelihood ([@shepherd-2018-storylines](bibliography.md#^shepherd-2018-storylines); [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021)).
+
+## Model selection and weighting
+
+- **Fitness for purpose.** Judge models on the processes relevant to the question; general performance tools do not replace purpose-specific evaluation, and a model unfit for accurate regional precipitation may still show changes that cannot be ruled out [@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021). Discard models that unrealistically simulate relevant processes while keeping the projection range spanned [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
+- **A selection sequence.** EURO-CORDEX selects by availability of boundary data, then plausibility of regional process simulation, then coverage of the range of outcomes, excluding a model only for a major deficiency [@sobolowski-2025-gcm-selection](bibliography.md#^sobolowski-2025-gcm-selection). Process-based filtering followed by a diverse subset that keeps the filtered range has been applied for Europe [@palmer-2023-cmip6-subselection](bibliography.md#^palmer-2023-cmip6-subselection).
+- **Sensitivity screening (contested).** AR6 constrains global warming projections with assessed ECS and TCR because some CMIP6 models are too sensitive, but quantities that do not scale with global temperature stay on CMIP6 plus expert judgement [@ipcc-ar6-wg1-ch4-2021](bibliography.md#^ipcc-ar6-wg1-ch4-2021). In Europe, regional process filtering removed more low-sensitivity models and shifted the temperature range upward [@palmer-2023-cmip6-subselection](bibliography.md#^palmer-2023-cmip6-subselection), and ISIMIP3b's authors advise against selecting on ECS alone [@frieler-2026-isimip3b](bibliography.md#^frieler-2026-isimip3b). State any screening criterion and its effect on the range; do not prescribe ECS screening.
+- **Ensemble size.** Error falls substantially up to about five models, so five is a proposed initial minimum; a case-specific minimum can be found by resampling subsets against an acceptable error [@katzenberger-2026-mme-guidelines](bibliography.md#^katzenberger-2026-mme-guidelines). This is a single review's proposal.
+- **Outliers.** Excluding outliers removes rare but plausible outcomes, and convergence toward the mean is not evidence of reliability. Exclude for a known deficiency, or show results with and without [@katzenberger-2026-mme-guidelines](bibliography.md#^katzenberger-2026-mme-guidelines).
+- **Weighting.** No universal robust weighting method exists; AR6 takes one realization per model and the 5–95% range as the likely range, and performance-ranked subsets have sometimes done worse than random ([@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021); [@ipcc-ar6-wg1-ch4-2021](bibliography.md#^ipcc-ar6-wg1-ch4-2021)). Weight equally by default and document any weighting in output metadata. Equal weighting still over-weights centres that submit several related models [@katzenberger-2026-mme-guidelines](bibliography.md#^katzenberger-2026-mme-guidelines); an institution label supports a sensitivity check for shared origins but is an imperfect proxy for independence *(practice; not source-backed)*.
+- **Emergent constraints** need out-of-sample testing, a physical basis and reassessment for each model generation [@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021).
 
 ## Construction and traceability rules
 
-- Key every member by `(model, scenario, horizon, variable)` recoverable from the record itself, so any summary statistic can be traced back to the members that produced it ([@hawkins-sutton-2009](bibliography.md#^hawkins-sutton-2009); [@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition)).
-- Report the member count and the identity of any dropped member alongside every aggregate. A mean that silently drops members which failed at a particular horizon overstates ensemble agreement, and the model-versus-scenario partition depends on knowing which members are present ([@hawkins-sutton-2009](bibliography.md#^hawkins-sutton-2009); [@lehner-2020-uncertainty-partition](bibliography.md#^lehner-2020-uncertainty-partition)).
-- Diagnose a hidden-failure symptom by comparing the member count behind each summary cell against the configured member list. A cell whose count is lower than its neighbours' marks a member that failed for that horizon or variable and was absorbed into the mean.
-- Avoid aggregating across forcing scenarios. A multi-model mean over mixed scenarios collapses scenario uncertainty into model uncertainty and destroys the partition.
-- Apply ensemble weighting only when the weighting protocol is documented in the output metadata. Equal weighting is the safer default for impact and stress-test workflows, because an undocumented weighting is indistinguishable from a sampling artefact downstream.
+- Retain each member's full identity: source model, experiment, variant label (realization, initialization, physics, forcing), grid, version, variable and frequency. The ripf label uniquely keys a CMIP6 member, but `variant_info` can be wrong [@pcmdi-cmip6-data-users](bibliography.md#^pcmdi-cmip6-data-users); products downscale variants other than r1i1p1f1 and one model on two grids [@thrasher-2022-nex-gddp-cmip6](bibliography.md#^thrasher-2022-nex-gddp-cmip6); a CORDEX-CMIP5 driving member was renamed before distribution [@sobolowski-2025-gcm-selection](bibliography.md#^sobolowski-2025-gcm-selection). Record unavailable fields explicitly, keep windows separate from member identity, and assert uniqueness before grouping.
+- Pair historical and future records explicitly by compatible member lineage, grid and variable; scenario changes the experiment field, so do not require equality of the whole key. Report unmatched or ambiguous members, exclude them from paired deltas and keep the pairing map *(practice; not source-backed)*.
+- Report member and model counts and dropped-member identity beside every aggregate. Member counts differ by model because only one historical member was required [@eyring-2016-cmip6](bibliography.md#^eyring-2016-cmip6), and fewer simulations reach higher warming levels [@ipcc-ar6-wg1-ch4-2021](bibliography.md#^ipcc-ar6-wg1-ch4-2021). A cell whose count is lower than its neighbours' marks a member that failed and was absorbed into the mean.
+- Do not aggregate across forcing scenarios; that collapses scenario uncertainty into model uncertainty [@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021).
+
+For an equally weighted model-response summary, calculate each historical-to-future change within a matched member, reduce members within each model, then reduce models; several realizations of one model are not several models. For scenario contrasts, use the same models in every scenario compared [@katzenberger-2026-mme-guidelines](bibliography.md#^katzenberger-2026-mme-guidelines); keep per-scenario summaries on their own eligible sets and report the common-set denominator and exclusions.
 
 ## Rendering summaries
 
-- Render **envelopes** — per-quantile bands across members — when the audience needs uncertainty bounds.
-- Render **spaghetti** — per-member lines — when the audience needs member identity, model behaviour, or scenario separation.
-- Avoid summary statistics that hide which members are present. A single central line without a member list cannot be audited or reproduced.
-
-## References
-
-Resolve citation keys in `bibliography.md`.
+- Label a model quantile range as ensemble spread, not a confidence interval *(practice; not source-backed)*.
+- Judge robustness on significance against internal variability as well as sign agreement; heterogeneous member counts and model interdependence bias agreement estimates, and no significant mean change does not mean no impact [@ipcc-ar6-wg1-ch4-2021](bibliography.md#^ipcc-ar6-wg1-ch4-2021). Report sign agreement as a count with its denominator.
+- Render envelopes when the audience needs bounds and per-member lines when it needs member identity or scenario separation; a single central line without a member list cannot be audited *(practice; not source-backed)*.

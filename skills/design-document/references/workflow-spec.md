@@ -1,108 +1,31 @@
-# Workflow Spec Format
+# Workflow specifications
 
-A workflow spec documents a repeatable operational, agentic, or capability-development process in enough detail that another person or agent could run it, critique it, or replace it without reconstructing the intent from conversation.
+Document an operational, agentic, or capability-development process so another person can run or assess it without reconstructing intent from conversation. Use the common design contract and placement rules in `../SKILL.md`; this reference adds workflow-specific content.
 
-Use `<PLACEHOLDER>` wherever a required value is unknown. Do not guess.
+## Choose machinery from the operating need
 
-## File placement
+Describe the work before choosing its execution architecture. Consider recurrence, number of concurrent instances, consequence of error, recovery and resume needs, available observability, and existing tools. Compare the smallest sufficient procedure with an existing script or runner before proposing a new engine.
 
-- **A documented repo grammar wins.** If the repo defines its own folder layout (e.g. a `dev/README.md` table naming which folder holds what), place the doc in the matching folder — do not create a working-docs folder alongside it.
-- Draft path where the repo defines no convention: its temporary working-docs
-  area, such as `dev/drafts/`, as `<dir>/<slug>.md`. Before acceptance, promote
-  a reusable maintained-current workflow to the repo's workflow area or a
-  frozen milestone snapshot to its milestone area, updating every live link.
-- Workflow specs that crystallize a durable architecture decision may get a companion decision record in `dev/decisions/`.
+File-detectable completion can support a useful check; it does not by itself justify schemas, run folders, a driver, or new commands. Conversely, long-lived work driven by external events may need automation if concurrency and recovery make manual state unreliable. Justify each added component through a concrete consumer, failure mode, or recurring operational need. State what cannot be observed automatically and how that limitation affects trust in reported state.
 
-Slug: 2-5 dash-separated words naming the workflow or capability pipeline, such as `skill-generation-workflow` or `brain-source-promotion-review`.
+## Required workflow content
 
-## File naming and status lifecycle
+- **Entry and scope:** initiating events, intended result, prerequisites, operational/data assumptions, and relevant authorization boundaries.
+- **Execution:** order, branches, actor for each activity, inputs, transformation, outputs, stop conditions, and dependencies. A short linear procedure needs no stage table; use a table or diagram when handoffs or branches need disambiguation.
+- **Handoffs and state:** what crosses each boundary, who produces and consumes it, required information, and where authoritative state resides. Choose prose, fields, or schemas according to the consumer; machine validation needs a precise contract, while a human handoff may need only a checklist.
+- **Validation and decision points:** observable success/failure criteria, applicable existing gates, and which decisions require a person. Distinguish proposed validation, executed evidence, and remaining uncertainty. Acceptance follows the governing policy; a new validating run is not a universal prerequisite for accepting a workflow design.
+  For each review, state whether it must pass before its subject is committed or landed.
+- **Failure and recovery:** likely failures, partial outputs, retries and their limits, resume/rollback behavior where relevant, and escalation ownership. Explain how duplicate actions and stale state are handled when they matter.
+- **Alternatives and limits:** simpler options, operating costs, capability gaps, and evidence that would justify revisiting the architecture.
 
-Every workflow spec opens with a metadata block:
+Link to implementation and existing tools rather than embedding their manuals. Do not create new roles, skills, commands, or workflows inside the specification; identify required capabilities and their downstream authoring owner. A missing capability does not automatically authorize a generation workflow or delegation.
 
-```
-Status: draft | proposed | accepted | superseded-by <path> | deprecated
-Date: YYYY-MM-DD
-Authors: <names or handles>
-Supersedes: <path or "none">
-Revisions:
-  - YYYY-MM-DD: <one-line change summary>
-```
+## Additional contract for multi-agent workflows
 
-Append to `Revisions` on any material change. Do not rewrite history silently.
+For actual multi-agent stages, name the owning role and deliverable; supporting skills supply procedures, and tools execute bounded operations. Distinguish orchestration, execution, synthesis, review, and activation authority where those responsibilities exist. Identify missing roles as proposed, not available.
 
-## Structure
+Document reviewer independence when the user or selected review process requires it. `agent-routing` owns role and model allocation; record its applicable decisions or requirements rather than prescribing model tiers here. `workflow-driver` owns execution mechanics for workflows using it. The specification does not grant delegation authority.
 
-Use these exact headings:
+## Completion check
 
-```
-Workflow Spec - <workflow name>
-
-### Context and motivation
-### Scope
-### Assumptions
-### Inputs and provenance
-### Workflow
-### Handoff artifacts
-### Roles, skills, and responsibilities
-### Quality gates and validation
-### Failure modes and recovery
-### Alternatives considered
-### Limitations and open questions
-### References
-```
-
-## Section guidance
-
-**Context and motivation**
-Explain why the workflow is needed, what current failure or gap it addresses, and what decision or recurring work it should make easier.
-
-**Scope**
-Name the work the workflow governs and the boundaries it does not cross. Include neighboring workflows, roles, skills, or command surfaces it interacts with but does not replace.
-
-**Assumptions**
-List the conditions the workflow depends on. Distinguish operational assumptions, agent-system assumptions, source/data assumptions, and user-approval assumptions when relevant.
-
-**Inputs and provenance**
-For each input, identify where it comes from, what metadata is required, and how provenance is preserved. Examples include user requests, source dossiers, repository files, benchmark outputs, review reports, and external documentation.
-
-**Workflow**
-Describe the stages in execution order. For each stage, name the actor, purpose, required inputs, produced outputs, and stop or escalation conditions. Use a diagram or table when parallel branches or review loops would otherwise be ambiguous.
-
-For multi-agent workflow specs, every stage must name a role owner. Put the role in a dedicated `Owner role` column or field, and list skills only as supporting procedures the role loads. Do not use skills, tools, or vague activities as the stage owner. If a stage has no suitable existing role, name the proposed role explicitly and mark it as proposed in `Roles, skills, and responsibilities` or `Limitations and open questions`.
-
-Single-agent workflow specs may use a simpler actor description when there is only one executor and no role handoff ambiguity.
-
-**Handoff artifacts**
-Define the artifacts that pass between stages. Prefer compact schemas, tables, or field lists. Each artifact should name its owner, required fields, and downstream consumer.
-
-**Roles, skills, and responsibilities**
-Map existing roles, skills, scripts, or tools to workflow stages. Call out gaps separately instead of inventing capabilities in-line. If the workflow concerns agent artifacts, preserve the boundary between portfolio design, artifact authoring, artifact review, and activation wiring.
-
-For multi-agent workflow specs, keep role ownership and supporting skills separate:
-
-- Roles own stages and deliverables.
-- Skills provide reusable procedures loaded by roles.
-- Tools and scripts execute bounded operations inside a role-owned stage.
-- Proposed missing roles should be called out as candidate artifacts, not hidden behind labels such as "activity" or "skill-backed activity."
-
-**Quality gates and validation**
-Define what must pass before the workflow output can be accepted. Gates should be observable: structural checks, traceability checks, benchmark prompts, review verdicts, command output, or user approval.
-
-**Failure modes and recovery**
-Name likely ways the workflow can fail and what should happen next. Include escalation paths, rollback points, revision loops, and conditions where the workflow should stop.
-
-**Alternatives considered**
-At least one real alternative. For each: what it is, why it was not chosen, and what conditions would make it preferable.
-
-**Limitations and open questions**
-State unresolved design questions, operational limits, and what evidence would trigger revisiting the workflow.
-
-**References**
-Link to roles, skills, ADRs, method specs, source files, external standards, and related workflow specs.
-
-## Constraints
-
-- Keep workflow specs operational. They should describe who does what, with which inputs, producing which artifacts, under which gates.
-- Do not author the role, skill, command, or implementation inside the workflow spec. Point to the authoring path or downstream artifact instead.
-- Avoid aspirational success criteria. Define pass/fail conditions that a reviewer can check.
-- When the workflow uses multiple agents, separate orchestration, execution, synthesis, review, and wiring responsibilities, and assign each stage to a role owner.
+Walk one ordinary path and one consequential failure path through the written workflow. Check that inputs have a source, handoffs have a consumer, state has an owner, success is observable, and recovery does not depend on undocumented knowledge. Report missing evidence rather than treating a coherent specification as proof that the workflow works.

@@ -40,6 +40,8 @@ hydromt build wflow_sbm ./path/to/wflow_model -d ./path/to/data_catalog.yml -i .
 - CLI updates are in-place by default; use `-o` to write to a new model root.
 - Python updates use a readable/writable model mode such as `mode="r+"`.
 - For a copied update in Python, read the model, set a new root with write mode, then run update steps.
+- Before a scenario update, name the intervention, expected component variables and config keys, spatial or temporal footprint, and properties expected to remain fixed. Write the comparison scenario to a separate root. Reopen it from that root and confirm its config resolves to the intended inputs.
+- For floodplain restoration, compare the affected parameter values inside the intervention footprint, check values outside it, and compare the routing grid if the intervention assumes fixed routing. Document any expected effects beyond the footprint. Compare model values and IDs so file rewrites alone cannot count as evidence of change.
 - Keep baseline build config and scenario update config separate.
 
 ## Directory discipline

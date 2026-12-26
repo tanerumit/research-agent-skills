@@ -1,6 +1,16 @@
 ---
 name: literature-review
-description: Use when planning or conducting a literature review, evidence synthesis, scoping review, rapid review, or systematic review end-to-end. Trigger when scoping a review question, choosing a review type, building reproducible database searches, screening records, snowballing citations, appraising gray literature, or reporting PRISMA/ROSES flow accounting. Choices tilt to environmental, water-resources, and climate-adaptation research. Not for BibTeX or reference-metadata repair, archiving sources into a repository, exploratory-only field mapping, or drafting the review prose.
+description: >
+  Use when planning or running a literature review for a manuscript, review
+  paper, proposal, or method choice in hydrology, water resources, climate
+  adaptation, or decision making under uncertainty. Trigger when framing a
+  review question, choosing narrative, rapid, scoping, or systematic mode,
+  building and logging database searches, screening records, chasing
+  citations, extracting evidence, or reporting a PRISMA or ROSES flow. Not
+  for BibTeX or metadata repair (`citation-management`), evidence from an
+  existing Zotero library (`zotero-research`), archiving sources into Brain
+  (`source-fetching`), appraising one claim or study (`claim-evaluation`), or
+  drafting the review prose (`scientific-writing`).
 theme: research
 version: v0.6.0
 ---
@@ -9,165 +19,80 @@ version: v0.6.0
 
 ## Scope
 
-End-to-end operating workflow for an LLM agent conducting a literature review
-or evidence synthesis: intake scoping with the user, review-type selection,
-protocol, reproducible search design and execution, staged screening,
-citation chasing (snowballing), full-text retrieval, appraisal, thematic
-synthesis, and verified reporting. Covers peer-reviewed literature (journals, proceedings), book
-chapters, and gray literature (development banks, research institutes, agencies,
-NGOs). Guidance is general; examples, databases, and appraisal standards tilt
-to environmental, water-resources, and climate-adaptation research. The
-consuming agent owns the deliverable; this skill supplies the workflow and
-methods.
+A working procedure for literature reviews in hydrology, water resources, climate adaptation, and decision making under uncertainty: from the question to a synthesis whose every claim traces to a retrieved source. It serves manuscript background sections, standalone review papers, proposals, and method choices inside a project.
+
+Do the commissioned stage only. A request for a protocol or a search strategy stops there; it does not start screening or synthesis.
 
 ## Non-Goals
 
-- Reference-metadata and BibTeX mechanics — DOI→citation conversion,
-  bibliography repair, reference-manager library operations. Use dedicated
-  citation tooling.
-- Fetching sources into a local archive, or promoting them through a
-  repository's source-management pipeline — hand to the host environment's
-  fetch/archive workflow.
-- Exploratory-only landscape mapping with no protocol or flow accounting — a
-  legitimate task, but not this workflow; hand it to the host's exploratory
-  literature-mapping capability (e.g. an academic-researcher agent).
-- Drafting the review prose — hand to writing tooling.
-- Image-generated figures. Build flow diagrams with real diagram tooling
-  (Mermaid or equivalent); an image-generated PRISMA diagram invents its own
-  counts.
+- A quick list of papers on a topic, with no review to document: `scholar-search`.
+- BibTeX, metadata repair, and bibliography checks: `citation-management`.
+- Reading the owner's library for collected papers, notes, and highlights: `zotero-research`.
+- Archiving sources into Brain: `source-fetching` and `source-promotion`, only when the approved plan includes it.
+- Appraising a single claim or study: `claim-evaluation`. This skill decides which sources enter a review and how their claims are recorded.
+- Open-ended idea mapping with no question or records: `scientific-exploration`.
+- The review prose: `scientific-writing`, from the settled findings this skill hands over.
 
-## Operating Rules
+## Choose the mode
 
-- **Retrieve, then claim.** Parametric model knowledge is a hypothesis
-  generator — candidate keywords, seed papers, known debates — never a citation
-  source. Every cited claim traces to a retrieved record; verify claimed
-  author/title/year/venue against the source record (Crossref/OpenAlex or the
-  repository page). A DOI that resolves does not confirm the metadata. Never
-  cite from memory; mark unresolved claims `[citation needed]`.
-- **Match rigor to the review type.** Narrative, scoping, rapid, systematic,
-  and systematic-map reviews demand different search exhaustiveness, screening,
-  and appraisal. Choose the type first. Matrix: `references/review-types.md`.
-- **Ask before searching.** Run the intake questions and restate the scoped
-  question, review type, criteria, and stopping rules back to the user for
-  confirmation before executing. `references/intake-questions.md`.
-- **Protocol before search.** Freeze the question, inclusion/exclusion
-  criteria, source plan, stopping rules, and a gold set of 3–10 known-relevant
-  papers before screening; log any mid-course deviation explicitly. Do not tune
-  criteria to what the search returns. Skeleton:
-  `assets/review-protocol-template.md`.
-- **Log every search at execution time.** Per query: source, date, exact
-  string, result count — the PRISMA-S fields. Reproducibility cannot be
-  reconstructed afterwards. A search that cannot be pasted back in verbatim is
-  not reproducible.
-- **Use field-appropriate, complementary sources — and search gray literature
-  where it lives.** Machine-first APIs (OpenAlex, Semantic Scholar, Crossref)
-  plus subscription indexes when available, plus repository-native
-  gray-literature search. Catalog: `references/resources.md`; query craft:
-  `references/search-strategy.md`.
-- **Separate recall from judgment, and stop by rule.** Fan out searches broadly
-  and cheaply; spend judgment on the deduplicated pool. End discovery on a
-  declared rule — saturation (default: 2 consecutive rounds with no new
-  includes) or a stated effort cap — and report which fired.
-- **Chase citations from anchors; let metrics triage, never filter.** Treat
-  forward and backward chasing from deliberate anchor papers (seminal plus
-  state-of-the-art) as a first-class discovery move. Bibliometric signals
-  order reading and recommendations; they never exclude relevant evidence or
-  stand in for quality appraisal. Mechanics and triage rubric:
-  `references/search-strategy.md`.
-- **Screen in stages, and be honest about machine review.** Title → abstract →
-  full text, exclusion reasons recorded at full text; uncertainty advances a
-  record, never excludes it. Re-screen a 10–20% sample in a fresh pass and
-  report the disagreement rate. State "single machine reviewer" as a
-  limitation. `references/execution-and-screening.md`.
-- **Appraise with domain-appropriate tools.** CEE methods for environmental
-  primary studies, AACODS for gray literature, a stated-assumptions rubric for
-  modeling studies, GRADE/CEE for certainty. Selection guide:
-  `references/appraisal-and-reporting.md`.
-- **Extract claims as evidence records; gate promotion by strength.** Record
-  each reusable claim as a per-claim evidence record during extraction, and
-  admit claims into the synthesis only through the claim promotion gate.
-  Record schema and gate conditions: `references/appraisal-and-reporting.md`.
-- **Synthesize thematically, and match synthesis to evidence.** Organize by
-  theme, mechanism, or sub-question — never study-by-study. Meta-analysis only
-  for commensurable studies; otherwise structured narrative synthesis, saying
-  so. Report heterogeneity and gaps; distinguish what sources claim from what
-  the synthesis infers.
+Pick one mode before searching; it sets how much of each stage applies.
 
-## Workflow
+| | Narrative | Rapid | Scoping | Systematic |
+|---|---|---|---|---|
+| Use for | Manuscript background, related work, context for a method | A project decision by a deadline: which method, what is known | Mapping a field, its methods, and its gaps for a proposal or review paper | A standalone review answering a defined effect, performance, or practice question |
+| Protocol | Question, concepts, and bounds in a few lines | One page; restrictions stated | Full | Full; frozen before screening |
+| Search | Zotero, OpenAlex, citation chasing from anchors | OpenAlex, one subscription index if available, targeted gray literature | Scopus, Web of Science, OpenAlex, gray repositories | As scoping, plus citation chasing as a recall check |
+| Screening | A core set of 20 to 40 sources, chosen by tier; keep the list | Core set first, then a single pass at title and abstract and full text | Staged, in the ledger | Staged, in the ledger, with a consistency sample and exclusion reasons |
+| Appraisal | Note the limits of the sources a claim rests on | Key studies only | Only if the question needs it | Required |
+| Report | One methods sentence and the limits | Search log and the shortcuts taken | Flow counts, PRISMA-ScR | Flow counts, PRISMA 2020 or ROSES |
 
-1. **Intake** — run the Socratic scoping questions; confirm the restated scope
-   with the user before proceeding (`references/intake-questions.md`).
-2. **Choose the review type and frame the question** — PICO/PECO, PCC, SPIDER,
-   or concept decomposition (`references/review-types.md`).
-3. **Fix the protocol** — criteria, source plan, stopping rules, gold set,
-   appraisal and synthesis plans (`assets/review-protocol-template.md`).
-4. **Design the searches** — concepts → synonyms → Boolean per source; pilot
-   (≤2 rounds), check gold-set recall, self-review against PRESS, then freeze
-   (`references/search-strategy.md`).
-5. **Execute and retrieve** — parallel, API-first, logged at execution time;
-   build the record ledger (`references/execution-and-screening.md`,
-   `references/resources.md`).
-6. **Deduplicate and screen** in stages; run the consistency re-screen; keep
-   PRISMA counts current throughout.
-7. **Chase citations** backward and forward — from anchor papers (seminal +
-   state-of-the-art) as well as includes — until the stopping rule fires; triage
-   a large citing set by metric weight (`references/search-strategy.md`).
-8. **Acquire full texts** via the open-access resolution chain; flag
-   unobtainable items `abstract-only` and treat their claims accordingly.
-9. **Appraise and extract** against the fixed template with the matched
-   quality tool, recording per-claim evidence records
-   (`references/appraisal-and-reporting.md`).
-10. **Synthesize** thematically, admitting claims through the promotion gate;
-    surface convergence, genuine disagreement and its plausible causes, and
-    gaps.
-11. **Verify and report** — citation audit against source records, gold-set
-    recall check, PRISMA/ROSES flow with real counts (Mermaid), full search-log
-    appendix, limitations statement. Hand prose polishing to writing tooling
-    and bibliography formatting to citation tooling.
+A narrative review is still a documented one: it keeps the search log and the invariants below. Scoping answers a different question from systematic; it is not a cheaper substitute. When the budget cannot support the chosen mode, say so before starting and agree a narrower question or a stated restriction.
+
+## Invariants
+
+These hold in every mode.
+
+1. **Retrieve, then claim.** Model memory proposes keywords, anchor papers, and debates. It is never a citation source. Every cited claim traces to a retrieved record whose author, title, year, and venue were checked against Crossref or OpenAlex; a DOI that resolves does not confirm the metadata. Mark an unresolved claim `[citation needed]`.
+2. **Fix the criteria before screening.** Log every later change with its reason and the records it affects. Never adjust eligibility to obtain a preferred result.
+3. **Log each search when it runs.** Source, date, exact query, settings, and counts, with the retrieved records saved. The same query returns different records later.
+4. **Claim only the process that ran.** A repeated pass by the same agent is a consistency check, not independent dual screening. Report who screened, what was capped, and what was not reached.
+5. **Admit claims through the evidence gate.** A synthesized claim points to an evidence record, and material read only as an abstract never supports a durable conclusion.
+
+## Stages
+
+| Stage | Do | Output | Done when | Reference |
+|---|---|---|---|---|
+| 1. Protocol | Settle the purpose, mode, question, criteria, sources, and stopping rules | `protocol.md` | The owner's open choices are resolved and the criteria are written | `references/protocol.md` |
+| 2. Search | Build queries per source, pilot against known anchors, run, save the records | `search-log.md`, `records/` | Every planned source is run or listed as outstanding | `references/search.md`, `references/sources.md` |
+| 3. Screen | Deduplicate, screen in stages, chase citations, fetch full texts | `ledger.csv` | Every record has a status, and flow counts reconcile | `references/screening.md` |
+| 4. Extract and appraise | Record each reusable claim with its source location and limits | `evidence.md` | Each included source has its records and, where required, an appraisal | `references/evidence-and-appraisal.md` |
+| 5. Synthesize | Group, compare, and state what the evidence supports and where it disagrees | `synthesis.md` | Each conclusion cites evidence IDs and carries its scope | `references/synthesis-and-reporting.md` |
+| 6. Report | Write the methods statement, flow, limits, and AI-use disclosure; verify citations | Methods text, flow diagram | The checks under Verification pass | `references/synthesis-and-reporting.md` |
+
+Keep these files in one review folder: under the board task when there is one (`dev/tasks/<id>/review/`), otherwise where the project keeps analysis records. Start `protocol.md` from `assets/review-protocol-template.md`.
 
 ## Verification
 
-- Structural self-check, one condition per line:
-  - Intake confirmed with the user; review type stated.
-  - Protocol frozen before screening; deviations logged.
-  - Per-source search strings, dates, and counts logged at execution time.
-  - Gold-set recall 100%, or misses explained.
-  - Screening stages, exclusion reasons, and re-screen disagreement rate
-    recorded.
-  - Appraisal tool matched to each evidence type; synthesis matched to the
-    evidence.
-  - Every synthesized claim traces to an evidence record; no `abstract-only`
-    record backs a durable conclusion.
-  - Every citation verified against its source record.
-  - Stopping rule reported; limitations stated.
-- After a non-trivial change to this skill, hand off to `skill-maintenance`
-  for remediation review.
+Check the commissioned stage, not an imagined finished review.
+
+- **Protocol or search design:** planned searches are labelled planned; no count is invented.
+- **Search and screening:** each logged query has its date, counts, and saved records; the anchors were retrieved or each miss is explained; ledger counts reconcile with the flow.
+- **Synthesis:** every conclusion cites evidence records read in full text, or in the named parts that carry the claim, and keeps their scope, baseline, and uncertainty.
+- **Before delivery:** every citation identity is verified, and the amendments, caps, unreached sources, search cutoff, reviewer arrangement, and AI use are stated as they happened.
 
 ## Output
 
-Deliver the frozen protocol, the thematic synthesis with per-claim evidence
-records, the PRISMA/ROSES flow with real counts, the full search-log appendix,
-and the limitations statement. Hand prose polishing to writing tooling and
-bibliography formatting to citation tooling.
+Deliver the commissioned stage with its records, and state what was and was not completed. Hand prose to `scientific-writing` and the bibliography to `citation-management`. Draw the flow diagram with Mermaid from the ledger counts; never generate it as an image.
 
 ## References
 
-- `references/intake-questions.md` — Socratic scoping questions and the
-  confirm-back gate; load at intake.
-- `references/review-types.md` — adaptive-rigor matrix across narrative,
-  scoping, rapid, systematic, and systematic-map reviews; question framing.
-- `references/search-strategy.md` — query craft: concept decomposition,
-  per-database syntax, piloting, PRESS self-review, anchor-driven citation
-  chasing, metric-weighted triage, search documentation.
-- `references/execution-and-screening.md` — retrieval rules of engagement,
-  record ledger, deduplication, staged screening, consistency re-screen,
-  full-text acquisition, and the failure-modes guard table.
-- `references/resources.md` — machine-first database/API catalog, preprint
-  servers, gray-literature repositories, and discovery tactics.
-- `references/appraisal-and-reporting.md` — reporting standards (PRISMA 2020,
-  PRISMA-S, ROSES), appraisal/certainty tools (CEE, CEESAT, AACODS, GRADE),
-  and the evidence-record schema with the claim promotion gate.
-- `references/bibliography.md` — APA references and portable URLs for the
-  methodology standards cited across the reference files.
-- `assets/review-protocol-template.md` — protocol, search-log, and extraction
-  skeleton to copy into a review.
+The stage table says when to load each reference.
+
+- Settling the question, mode, criteria, effort, or an amendment: `references/protocol.md`
+- Building, running, logging or extending a search: `references/search.md`
+- Choosing databases, venues, or gray-literature repositories: `references/sources.md`
+- Deduplicating, screening, fetching full texts, or counting the flow: `references/screening.md`
+- Extracting evidence, appraising a study, or stating confidence: `references/evidence-and-appraisal.md`
+- Synthesizing, pooling, or reporting the review: `references/synthesis-and-reporting.md`
+- Tracing a source cited in the other references: `references/bibliography.md`
+- Starting the protocol file in the review folder: copy `assets/review-protocol-template.md`

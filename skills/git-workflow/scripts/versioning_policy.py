@@ -24,6 +24,9 @@ TOP_LEVEL_KEYS = {
     "auto_push",
     "isolation_landing",
     "worktree_policy",
+    "primary_maintenance_paths",
+    "primary_maintenance_excludes",
+    "maintenance_landing",
     # Launcher-owned lists (worktree-session.py). Declared here because the
     # top-level schema is closed: a repo that uses them would otherwise fail
     # validation on a key the shipped launcher itself reads.
@@ -31,10 +34,15 @@ TOP_LEVEL_KEYS = {
     "worktree_link",
     "worktree_provision",
     "session_slots",
+    "trunk",
     "slot_registry",
     "integration_mode",
     "versioning",
+    # Read by attribution_guard.py; validated here because the schema is closed.
+    "attribution_guard",
 }
+#: Mirrors attribution_guard.LEVELS (asserted by test_attribution_guard.py).
+ATTRIBUTION_GUARD_LEVELS = ("off", "attribution", "strict")
 VERSIONING_KEYS = {"cadence", "adapters"}
 ADAPTER_KEYS = {
     "id",
@@ -60,7 +68,7 @@ AVAILABLE_SCHEMES = {"r-package", "semver"}
 #: are deliberate feature work, while every other rung's branches are transport.
 PRESETS = {
     "trunk": {
-        "auto_push": True,
+        "auto_push": False,
         "isolation_landing": "auto",
         "worktree_policy": "concurrent",
         "slot_registry": "advisory",
@@ -68,7 +76,7 @@ PRESETS = {
         "session_slots": (),
     },
     "branch": {
-        "auto_push": True,
+        "auto_push": False,
         "isolation_landing": "approval",
         "worktree_policy": "concurrent",
         "slot_registry": "advisory",
@@ -81,7 +89,7 @@ PRESETS = {
     # cost is paid once and amortized; claiming is nearly free, so small tasks
     # do not each pay for a worktree build.
     "slot": {
-        "auto_push": True,
+        "auto_push": False,
         "isolation_landing": "auto",
         "worktree_policy": "always",
         "slot_registry": "advisory",
@@ -92,7 +100,7 @@ PRESETS = {
     # documented default capacity of one. Naming `session_slots:` explicitly
     # still overrides it, which is how a repo adds capacity after real overlap.
     "lane": {
-        "auto_push": True,
+        "auto_push": False,
         "isolation_landing": "auto",
         "worktree_policy": "always",
         "slot_registry": "atomic",
@@ -100,9 +108,9 @@ PRESETS = {
         "session_slots": ("session-1",),
     },
 }
-#: `full` and `lite` predate the ladder and stay permanently valid: they resolve
-#: to the rung carrying their exact historical values, so no existing config
-#: changes behavior. `ResolvedConfig.mode` keeps the *declared* name.
+#: Legacy names remain aliases of the current canonical presets. Backup is
+#: opt-in for every mode; an explicit auto_push setting overrides that default.
+#: `ResolvedConfig.mode` keeps the *declared* name.
 MODE_ALIASES = {"lite": "trunk", "full": "branch"}
 DEFAULT_MODE = "full"
 
@@ -201,6 +209,28 @@ class ResolvedConfig:
     integration_mode: str
     session_slots: tuple[str, ...]
     versioning: Versioning | None
+    primary_maintenance_paths: tuple[str, ...] = ()
+    primary_maintenance_excludes: tuple[str, ...] = ()
+
+
+def maintenance_paths(value: Any) -> tuple[str, ...]:
+    """Validate literal repository subtrees; never accept root or glob scopes."""
+    if not isinstance(value, list):
+        raise PolicyError("primary_maintenance_paths must be a list of relative directories")
+    paths = []
+    for entry in value:
+        if not isinstance(entry, str) or not entry:
+            raise PolicyError("primary_maintenance_paths entries must be non-empty strings")
+        normalized = entry.replace("\\", "/").rstrip("/")
+        parts = normalized.split("/")
+        if (not normalized or any(part in {"", ".", ".."} for part in parts)
+                or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_./-]*", normalized)
+                or normalized.lower() in {"true", "false", "yes", "no", "on", "off", "null"}
+                or any(part.endswith((".", " ")) for part in parts)
+                or parts[0].lower() == ".git"):
+            raise PolicyError("primary_maintenance_paths must name literal relative subdirectories")
+        paths.append(normalized)
+    return tuple(dict.fromkeys(paths))
 
 
 def _unknown_keys(mapping: Mapping[str, Any], allowed: set[str], context: str) -> None:
@@ -296,6 +326,10 @@ def resolve_config(raw: Mapping[str, Any] | None) -> ResolvedConfig:
     """Validate and resolve workflow presets plus optional versioning policy."""
     mapping = {} if raw is None else _require_mapping(raw, ".git-workflow.yml")
     _unknown_keys(mapping, TOP_LEVEL_KEYS, ".git-workflow.yml")
+    if "trunk" in mapping:
+        trunk = mapping["trunk"]
+        if not isinstance(trunk, str) or not trunk.strip():
+            raise PolicyError("trunk must be a non-empty string")
     mode = mapping.get("mode", DEFAULT_MODE)
     preset = canonical_mode(mode) if isinstance(mode, str) else None
     if preset is None:
@@ -305,7 +339,7 @@ def resolve_config(raw: Mapping[str, Any] | None) -> ResolvedConfig:
     resolved = dict(PRESETS[preset])
     enums = {
         "isolation_landing": {"auto", "approval"},
-        "worktree_policy": {"always", "concurrent"},
+        "worktree_policy": {"always", "concurrent", "none"},
         "slot_registry": {"advisory", "atomic"},
         "integration_mode": {"approval", "hybrid", "self"},
     }
@@ -354,7 +388,19 @@ def resolve_config(raw: Mapping[str, Any] | None) -> ResolvedConfig:
             )
         versioning = Versioning(cadence=cadence, adapters=adapters)
 
-    return ResolvedConfig(mode=mode, versioning=versioning, **resolved)
+    if mapping.get("maintenance_landing", "approval") not in {"approval", "bounded"}:
+        raise PolicyError("maintenance_landing must be approval or bounded")
+    # YAML reads an unquoted `off` as false.
+    if (mapping.get("attribution_guard") or "off") not in ATTRIBUTION_GUARD_LEVELS:
+        raise PolicyError(
+            "attribution_guard must be one of: " + ", ".join(ATTRIBUTION_GUARD_LEVELS)
+        )
+    return ResolvedConfig(
+        mode=mode, versioning=versioning,
+        primary_maintenance_paths=maintenance_paths(mapping.get("primary_maintenance_paths", [])),
+        primary_maintenance_excludes=maintenance_paths(mapping.get("primary_maintenance_excludes", [])),
+        **resolved,
+    )
 
 
 def _version_for_scheme(value: str, scheme: str) -> SemVer | RPackageVersion:
@@ -373,7 +419,7 @@ def _version_key(version: SemVer | RPackageVersion) -> tuple[int, ...]:
 
 
 def bump_version(current: str, change: str, *, scheme: str = "semver") -> str:
-    """Classify a compatible or incompatible change under ADR 0020."""
+    """Classify a compatible or incompatible change under the repository versioning policy."""
     version = _version_for_scheme(current, scheme)
     if change not in CHANGE_KINDS:
         raise PolicyError(f"change must be one of: {', '.join(sorted(CHANGE_KINDS))}")

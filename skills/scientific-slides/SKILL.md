@@ -1,138 +1,69 @@
 ---
 name: scientific-slides
 description: >
-  Use when building a scientific conference talk, academic seminar, or research
-  briefing. Trigger when preparing thesis-defense slides, grant-pitch decks, or
-  journal-club presentations. Invoke when adapting scientific figures for
-  projection or reviewing research slides for timing, citations, accessibility,
-  and visual integrity. Not for corporate decks, chart production, or
-  PPTX/Quarto mechanics alone.
+  Use when planning, building, or reviewing a talk that presents research or
+  technical evidence: a conference talk, seminar, stakeholder or decision
+  briefing, project progress meeting, or workshop session. Trigger when
+  turning a paper, report, or analysis into slides, adapting figures for
+  projection, fitting a talk to a time slot, or checking a deck for evidence,
+  citations, and legibility. Not for chart or map production
+  (data-visualization) or PPTX and Quarto mechanics
+  alone (pptx, quarto).
 theme: writing
-version: v0.1.1
+version: v0.1.3
 ---
 
 # Scientific slides
 
 ## Scope
 
-Design research talks as spoken arguments supported by slides. This skill owns
-scientific deck architecture, slide-level communication choices, evidence
-placement, timing, and presentation-specific review. It is format-independent:
-use the appropriate format skill to create or edit the actual deck.
-
-**Role/skill boundary:** the `presentation-designer` role applies this reusable
-expertise to a bounded deck deliverable. This skill remains role-independent so
-researchers, writers, and implementation agents can consult the same
-scientific-presentation rules.
+Plan a talk as a spoken argument that slides support: what the audience should leave with, which evidence earns a slide, in what order, and in how much time. The skill is independent of the file format. `pptx` builds and checks PowerPoint files; `quarto` builds and checks RevealJS decks.
 
 ## Non-Goals
 
-- Exclude corporate, sales, or marketing decks without scientific
-  evidence or research-talk constraints.
-- Use the relevant data-visualization or image-generation capability for
-  producing analytical charts or scientific illustrations; this skill only
-  governs their presentation context.
-- Use `pptx`, `quarto`, or `revealjs` for implementing
-  `.pptx`, Quarto/RevealJS, or other file-format mechanics.
-- Use the relevant writing role for a paper, report, or policy brief whose
-  primary deliverable is prose.
-- Never invent citations, results, uncertainty statements, or visual evidence.
+- Designing a chart or map: `data-visualization`, or the `dataviz-designer` role. This skill covers choosing and adapting a finished figure for a slide.
+- Explanatory diagrams: `diagram-design`.
+- File mechanics, themes, rendering, and export: `pptx` or `quarto`.
+- The manuscript, report, or brief the talk is drawn from: its own writing skill.
 
-## Adjacent Capabilities
+## Rules
 
-- Use the `presentation-designer` role for a build-ready deck plan or completed
-  presentation with this skill loaded.
-- Use `dataviz-designer` for analytical chart or map design; this skill governs
-  how verified figures are selected and adapted for slides.
-- Use `pptx` for `.pptx` implementation; use `quarto` or
-  `revealjs` for Quarto/RevealJS implementation.
-- Use the corresponding writing role for manuscript, documentation, or
-  policy-brief prose rather than converting the document workflow into slides.
+1. **Never invent evidence.** No made-up results, citations, uncertainty statements, or figures. Placeholder content is labelled as a placeholder until it is replaced.
+2. **Claim, audience, and time come first.** Fix them before choosing a template or a format.
+3. **One job per slide, stated in its title.** The title is the conclusion the audience should draw, so that the titles read in order give the argument.
+4. **Simplifying a figure must not change what it says.** Units, uncertainty, denominators, scenarios, and caveats survive the adaptation.
+5. **Cite beside the claim.** A short citation sits next to the claim or figure it supports. A closing reference slide alone does not do this.
+6. **An estimate is not a rehearsal.** Give speaking times as estimates with their assumptions. Report a timed run only when the speaker did one.
+7. **A deck file is checked as rendered.** Source that looks right does not show overflow, overlap, or unreadable labels.
 
-## Operating Rules
+## Procedure
 
-- Start with the talk's claim, audience, and time budget before choosing a
-  template or authoring format.
-- Set one communicative job and one sentence-level takeaway for each slide.
-- Build the spoken narrative and visual evidence together. Slides support the
-  speaker; they are not a compressed manuscript or teleprompter.
-- Prefer evidence-bearing visuals over decoration. Preserve units, uncertainty,
-  denominators, provenance, and caveats when simplifying figures.
-- Use consistent hierarchy, layout logic, typography, and colour semantics
-  across the deck. Vary composition only when the content calls for it.
-- Cite sources legibly and adjacent to the claim or visual they support.
-- Ensure the design works for projection, accessibility, and the actual
-  delivery environment.
-- Render and inspect the final artifact; source correctness does not prove
-  visual correctness.
+For a new deck or a restructuring, follow every step. For a bounded revision or a review, keep the existing plan, format, and design, and do only the affected steps.
 
-## Workflow
+1. **Frame the talk.** Record the talk type, duration and whether questions are inside it, the audience and what they already know, the venue and delivery mode, and the required format.
+2. **Write the deck plan.** One thesis, one to three takeaways, a time budget by section, and a slide inventory. Load `references/deck-plan.md`.
+3. **Choose the format** from the table below, unless the user or venue has fixed it.
+4. **Select and adapt the evidence.** Reuse the project's existing figures before making new ones. Load `references/figures-and-evidence.md`.
+5. **Set visual direction and build.** When choosing or revising canvas, layouts, or alignment, load `references/visual-layout.md`. When choosing or revising deck colours or type, load `references/slide-palettes.md` or `references/typography.md` at the relevant decision. Pass the affected choices to the format skill. For a plan-only request, return each slide's title, content, figure, and speaker note, plus visual directions where requested.
+6. **Review.** Load `references/review.md`. Check a plan for argument and evidence; check a file as rendered.
 
-1. **Frame the talk.** Record talk type, duration, Q&A allocation, audience,
-   venue, delivery mode, required format, and the decision or understanding the
-   audience should leave with.
-2. **Write the deck contract.** State one thesis, one to three takeaways, a
-   section-level time budget, and a slide inventory with each slide's job,
-   message, evidence, and speaking time. Load
-   `references/deck-architecture.md`.
-3. **Choose the authoring route.** Select PowerPoint, Quarto/RevealJS, Beamer,
-   or another user-required format based on editability, reproducibility,
-   mathematics, collaboration, and venue constraints. Load
-   `references/format-routing.md`.
-4. **Build the evidence spine.** Select only the results, methods, comparisons,
-   and citations needed to support the takeaways. Adapt figures using
-   `references/scientific-figures.md`.
-5. **Set the design system.** Define typography, palette, spacing, recurring
-   layouts, citation treatment, and accessibility constraints before styling
-   individual slides. Load `references/slide-design.md`.
-6. **Produce the deck.** Use the selected format skill and reuse existing
-   project figures before generating new visual material.
-7. **Review the rendered artifact.** Inspect the montage for flow, then each
-   slide for overflow, overlap, hierarchy, legibility, consistency, and
-   scientific accuracy. Load `references/visual-review.md`.
-8. **Rehearse and cut.** Time the spoken talk, establish checkpoints and a skip
-   plan, revise transitions, and protect the conclusion. Load
-   `references/delivery-and-timing.md`.
+| Situation | Format | Skill |
+|---|---|---|
+| Collaborators edit the slides, the venue requires `.pptx`, or an institutional template applies | PowerPoint | `pptx` |
+| The deck should rebuild from code, with computed figures and managed citations | Quarto RevealJS | `quarto` |
 
-## Verification
-
-- Verify that the deck contract identifies the audience, thesis, takeaways,
-  time budget, and one job per slide.
-- Verify that every claim-bearing slide has adequate evidence or a citation and
-  every adapted figure preserves scientific meaning and uncertainty.
-- Check the rendered deck for clipped or overlapping content, unreadable
-  labels, accidental inconsistencies, and unsupported decorative visuals.
-- Verify that rehearsal fits the allocated time with a deliberate buffer and a
-  viable cut path.
-- Open the delivered source and exported fallback in the target environment.
-- Use `skill-maintenance` for verification review after meaningful trigger,
-  boundary, or behavior changes; use `brain-agent-system` for activation and
-  vendoring changes.
+Keep the editable source beside any PDF made for delivery. Do not convert a whole deck between formats; fonts, equations, and builds are lost.
 
 ## Output
 
-Provide the deck contract, slide inventory or completed deck, format choice,
-rendered-review findings, rehearsal result, and any remaining content,
-accessibility, or venue risk.
+Return the slide plan, the revised content, or the deck. For a file, state the result of the rendered check. Give timing as an estimate or a measured run, and say which. Name what was not checked: the venue's screen, fonts on the presenting machine, and accessibility.
 
 ## References
 
-- `references/deck-architecture.md` — load for narrative arc, talk-type
-  adaptation, slide inventory, and section planning.
-- `references/slide-design.md` — load for typography, palette, layout,
-  accessibility, and design-system decisions.
-- `references/scientific-figures.md` — load when selecting, simplifying, or
-  presenting data, equations, tables, methods, or citations.
-- `references/format-routing.md` — load when choosing PowerPoint,
-  Quarto/RevealJS, Beamer, PDF, or a mixed workflow.
-- `references/visual-review.md` — load for render-inspect-revise procedure,
-  issue severity, and acceptance checks.
-- `references/delivery-and-timing.md` — load for pacing, rehearsal,
-  transitions, Q&A, and contingency planning.
-- `NOTICE.md` and `LICENSE` — upstream provenance and MIT license for adapted
-  guidance and retained Beamer templates.
-- `assets/beamer-template-conference.tex` — starting point for a short
-  conference talk.
-- `assets/beamer-template-seminar.tex` — starting point for an academic
-  seminar.
-- `assets/beamer-template-defense.tex` — starting point for a thesis defense.
+- `references/deck-plan.md` — the plan template, narrative arc, talk types, slide inventory, time budget, and backup slides.
+- `references/figures-and-evidence.md` — selecting evidence, adapting figures for projection, tables and equations, citations and provenance.
+- `references/review.md` — the three review passes, projection-specific design checks, and issue severity.
+- Choose or revise the canvas, layouts, or alignment with [Visual layout](references/visual-layout.md).
+- Set or revise the deck's colour system with [Slide palettes](references/slide-palettes.md).
+- Choose or revise heading and body fonts, sizes, and spacing with [Typography](references/typography.md).
+- `NOTICE.md` and `LICENSE` — upstream attribution and licence for the adapted guidance.

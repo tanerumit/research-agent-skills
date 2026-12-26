@@ -14,7 +14,7 @@
 #     changing the working directory inside code.
 #
 # - no_library_require:
-#     Disallow library() and require() calls in package/repo code. Dependencies
+#     Disallow library() and require() calls in package code under R/. Dependencies
 #     should be handled explicitly elsewhere (e.g. DESCRIPTION, NAMESPACE, or
 #     qualified calls like pkg::fun()).
 #
@@ -47,6 +47,7 @@
 # Notes
 # -----
 # - This is a simple regex-based guard, not a full parser.
+# - Comment lines, including roxygen examples, are not checked.
 # - It is intentionally narrow and easy to edit.
 # - Add or remove rules by modifying the `patterns` object below.
 
@@ -103,10 +104,11 @@ stop_if_forbidden_patterns <- function(
   
   for (f in files) {
     lines <- readLines(f, warn = FALSE, encoding = "UTF-8")
+    is_comment <- grepl("^\\s*#", lines, perl = TRUE)
     
     for (pat_name in names(patterns)) {
       pat <- patterns[[pat_name]]
-      idx <- which(grepl(pat, lines, perl = TRUE))
+      idx <- which(!is_comment & grepl(pat, lines, perl = TRUE))
       
       if (length(idx) > 0L) {
         hits[[length(hits) + 1L]] <- data.frame(
@@ -148,12 +150,16 @@ patterns <- c(
   no_library_require = "\\b(library|require)\\s*\\(",
   
   # Disallow direct NULL equality checks; use is.null(x) instead
-  no_equals_null = "\\s==\\sNULL\\b|\\bNULL\\s==\\s"
+  no_equals_null = "==\\s*NULL\\b|\\bNULL\\s*=="
 )
 
 # Run repository policy checks -------------------------------------------------
 stop_if_forbidden_patterns(
   paths = c("R", "tests"),
-  patterns = patterns,
+  patterns = patterns[names(patterns) != "no_library_require"],
   ignore_regex = "^(renv/|docs/|inst/extdata/)"
+)
+stop_if_forbidden_patterns(
+  paths = "R",
+  patterns = patterns["no_library_require"]
 )

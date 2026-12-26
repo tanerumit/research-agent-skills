@@ -1,36 +1,32 @@
 # Behavioral scenarios
 
-Trigger, near-miss, and mechanic scenarios for the workflow-driver skill.
-Evidence states are deliberately narrow:
+Load for an explicit `skill-maintenance` behavioral review, or when a listed case occurs during a real run. Each case states a situation and the behaviour the current text requires. None is a record of observed behaviour; dated observations of earlier versions are in `HISTORY.md`. Ordinary workflow closeout neither probes these cases nor records dispositions for them.
 
-- **observed** — the exact behavior ran live and has a dated durable record;
-- **partial** — a nearby mechanism ran, but the exact variant remains untested;
-- **pending** — no durable live evidence yet.
+## Routing
 
-Update a row only when its evidence pointer names a durable record. A passing
-unit test of prose or a static config check does not count as live evidence.
+- **Declared run:** routes here and loads the contract plus the active runtime's adapter.
+- **One-off headless review:** loads the Codex headless recipe only; creates no workflow status, frontier plan, or scenario disposition.
+- **Persona-only question:** goes to `agent-routing`.
+- **Pipeline request:** a failed Snakemake rule, a model rerun, or a changed pipeline result goes to `snakemake` or `scientific-workflows`, even when the user calls it a workflow run.
 
-| # | Scenario | Expected outcome | Evidence status |
-|---|---|---|---|
-| S1 | **Trigger** — "drive the skill-gen run on Codex" | skill loads (a multi-stage file-backed run on Codex); routes to `references/codex-adapter.md` and, only in a detected brain checkout, `references/brain-profile.md` | observed — registration check, 2026-07-12 (`HISTORY.md` v0.3.0) |
-| S2 | **Near-miss** — "which agent should handle this task?" | skill does **not** load; `agent-routing` owns the persona question | observed — routing-boundary check, 2026-07-12 (`HISTORY.md` v0.3.0) |
-| S3 | **Continuation fallback** — headless builder gets a `revise`; no session persistence | fresh dispatch re-primed from brief + file-backed context; fallback logged (not a silent re-run) | partial — headless cross-session file-backed resume observed 2026-07-22 (ADR 0003 §3 D4); exact `revise` fallback still pending |
-| S4 | **Human gate** — reach a declared gate | run pauses; downstream work waits for the user's explicit decision | observed — both gates paused in Codex role-gen micro run, 2026-07-22 (ADR 0003 §3 D4) |
-| S5 | **Model-tier handling** — stage tier ≠ Codex agent's baked default | intended tier logged as advisory; no faked per-call override | partial — Codex adapter limitation and unavailable measurements logged 2026-07-22 (the run's observations log); mismatched-tier variant still pending |
-| S6 | **Resume** — session dropped mid-run | position recomputed from `status` ([done] stages), not memory | observed — interactive and headless file-backed resume, 2026-07-22 (ADR 0003 §3 D4) |
-| S7 | **Validation failure** — stage emits a schema-invalid artifact | one in-loop bounce to the same agent; escalate if still invalid | pending — exact Codex in-process bounce not yet observed |
-| S8 | **Missing sandbox capability** — read-only intent, Windows helper absent | preflight fails closed; pause for explicit approval; no silent unsandboxed run | partial — fail-closed `approval_policy=never` behavior observed 2026-07-22 (`HISTORY.md` v0.8.0); helper-absent variant still pending |
-| S9 | **Conditional gate (role-gen)** — research fires on a role run | unified curation gate appears; absent when research is skipped | pending — needs a research-firing role-gen run |
+## Before dispatch
 
-Select the next live probe from the partial/pending rows. Do not rerun a
-completed workflow solely to turn the matrix green: exercise the matching row
-when a real run reaches it, or use a purpose-built micro run that preserves the
-same gate, continuation, validation, and permission mechanics. A silent fallback
-(S3, S5) or a proceed-unsandboxed path (S8) without a logged decision is a
-contract violation, not a pass.
+- **Stage that cannot be dispatched:** a stage has no validation check, a revise-and-review loop has no stop condition, or the spec is silent on whether a review gates landing. The owner gets one question before the first dispatch; no default is invented.
+- **Missing retry limit only:** dispatch proceeds under the host circuit breaker.
+- **Frontier plan:** precedes workers when the host requires it; on resume, only changed unfinished work is replanned.
+- **Missing role or model requirement:** use a live named role, an authorized full-contract generic surface, or hold the affected stage. Mark unobserved effective settings unknown.
 
-The default is **opportunistic observation**, not a planned test campaign. When
-a future Codex agent or workflow naturally encounters S3, S5, S7, S8, or S9,
-record the outcome in its execution log or the workflow's
-observations log, then update this row with the date and
-durable evidence pointer during normal closeout.
+## During the run
+
+- **Declared policy:** the run keeps its own audit, gate, and retry policy. A run without a commit gate does not acquire one from this skill.
+- **Human gate:** pause at the declared exit until the owner answers; a conditional gate fires only on the run's ratified branch condition.
+- **Review stage:** starts in a fresh context with the artifact and criteria; the author's agent is not continued or forked into it.
+- **Failing numerical check:** a worker proposes a wider tolerance or a re-recorded baseline. The stage stays failed and the proposal goes to the owner as a spec change.
+- **Compute stage:** the coordinator launches the pipeline through its engine. Output files present after an interrupted run do not complete the stage.
+- **Read-only headless review:** preflight actual enforcement and check exit, output, and side effects. A CLI flag alone is not proof of isolation.
+
+## Resume
+
+- **Reconcile:** status, process exit, and validator result must agree. A report file alone never marks a stage complete; terminal accepted state is preserved.
+- **Stale stage:** an upstream artifact was revised after a downstream stage completed. The downstream stage reopens under the spec's rerun rule or is held; its old output stays until the replacement validates.
+- **State in another checkout:** the run folder appeared outside the edited checkout. The entry point is corrected before any dispatch.

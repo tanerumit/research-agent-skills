@@ -1,13 +1,10 @@
 # Role template
 
-Annotated portable role template. Resolve the destination and supported
-frontmatter fields from the active runtime or repository profile. Companion to
-`roles-and-skills.md`, which carries the design methodology.
+Annotated portable role template. Resolve the destination and supported frontmatter fields from the active runtime or repository profile. Companion to `roles-and-skills.md`, which carries the design methodology.
 
 ## Template
 
-Start from the portable routing fields, then add adapter fields only when the
-active runtime or repository profile consumes them.
+Start from the portable routing fields, then add adapter fields only when the active runtime or repository profile consumes them.
 
 ```yaml
 ---
@@ -37,8 +34,10 @@ pad with persona description.
 - What this role explicitly does not own.
 - Prevents routing collisions with adjacent roles.
 - Each bullet names a capability that belongs to another role or skill.
-- When excluding nearby roles, use explicit handoff phrasing such as
-  "Instead, use the `<role-name>` role..." so the boundary is machine-checkable.
+- Route nearby work under one lead line, "These tasks belong elsewhere:",
+  with one bullet per task: "<task>: `<name>` role" or "<task>: `<name>`
+  skill". Keep "role" or "skill" directly after the name; the reference checker
+  needs it. Put limits that name no other owner after the list.
 
 ## Skills
 - `skill-name` — when it loads and what it contributes to this role's
@@ -59,8 +58,8 @@ pad with persona description.
 
 ## Workflow
 1. Numbered steps that produce observable output.
-2. 5–7 steps maximum.
-3. Cover detection of task context, execution, and verification.
+2. Cover task context, execution, and verification with the fewest useful steps.
+3. Combine steps when separating them adds no decision or observable outcome.
 
 ## Verification
 - **Method:** tests / lint / render / traceability / structural check /
@@ -79,17 +78,13 @@ handoff, describe what they need.
 - `name` uses kebab-case and matches the filename.
 - `subclass` is one of `execution`, `orchestration`, `evaluation`. Governs which body sections are load-bearing (see §2 of `roles-and-skills.md`).
 - `description` is the router's only signal — it earns its keep. Name the task and the trigger condition. Avoid generic blurbs.
-- `model` and `tools` are optional adapter fields. Use only values documented
-  by the active runtime or profile. Restrict tools for read-only evaluation
-  roles when the runtime actually enforces the restriction.
+- `model` and `tools` are optional adapter fields. Use only values documented by the active runtime or profile. Restrict tools for read-only evaluation roles when the runtime actually enforces the restriction.
 - `pipeline.input` says where this role gets its input: `original` (the user's message), `previous` (output of the prior role), or `all` (whole context).
 - `pipeline.runs` declares a code execution requirement (`pytest`, `Rscript`, etc.) when the role must verify its output by running it.
-- `skill_bindings` is a list of skill names with trigger conditions. Conditions like "always", "when X", "when producing Y" make loading decisions explicit. The condition is a cost decision as well as a routing one, and a profile may add a spelling that separates the two (the brain's is `always (role-only)`) — see the `always` / `when …` rule in the parent `SKILL.md`. A non-empty list requires a body `## Skills` section with one bullet per entry — the checkable closure between routing contract and operating guidance.
+- `skill_bindings` lists skill names with explicit loading conditions. The parent skill owns binding choice and frontmatter/body closure; a repository profile may distinguish unconditional role loading from root activation. Use a list of bare names or YAML mappings (`- skill-name: when ...`), with string or null conditions. Do not quote a whole `name: condition` entry: the runtime would read it as one skill name. Null/blank conditions mean unconditional loading; use an explicit condition when that is not intended.
 - **Never name this field `skills:`.** Runtimes cross-read each other's role directories (Copilot CLI discovers `.claude/agents/`), and Copilot reserves custom-agent `skills:` as a plain `string[]`. A brain-shaped list-of-`{name: condition}` under that key makes the whole role file fail to load — the role silently disappears from that runtime. The general rule: **brain-only metadata must never occupy a key a supported runtime reserves.** Unknown keys are ignored with a warning and are safe; a reserved key with the wrong value type is a hard load error.
 - `handoff` lists downstream roles and the purpose of the handoff. Omit when the role is terminal. Load-bearing for orchestration roles. A body `## Handoffs` section is optional (mainly orchestration roles, to expand the delegation contract); when present it must name the same downstream roles as this list — never a role in one place only.
-- Add repository-only fields such as `theme`, release metadata, or provider
-  tiers only after loading that repository's profile. The brain extension is in
-  `references/brain-profile.md` relative to the parent `role-design` package.
+- Add repository-only fields such as `theme`, release metadata, or provider tiers only after loading that repository's profile. The brain extension is in `references/brain-profile.md` relative to the parent `role-design` package.
 
 ## The drift rule (important)
 
@@ -105,4 +100,4 @@ Verification is required — a role that cannot say how it knows its output is c
 - **Structural** checks (every claim cites a source; every parameter documented; CRS stated on every spatial op; PRISMA flow complete) — works for deliverables that aren't code.
 - **Traceability** — for evaluation roles, every finding traces to a specific claim, line, or inference in the input.
 - **Manual checklist** — acceptable for judgment-heavy roles, but name the specific decision rules; don't hand-wave.
-- **None** — valid only when the role produces an opinion the user accepts or rejects directly (e.g., `critical-thinker`).
+- For judgment-heavy critique such as `critical-thinker`, use traceability and explicit reasoning checks. User acceptance does not replace verification; disclose unavailable checks and limit the conclusion they can support.

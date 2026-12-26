@@ -79,8 +79,8 @@ If the built-in set doesn't fit [@ggplot2-extensions-gallery](bibliography.md#^g
 **Always set `width` and `height` explicitly** for any output intended for publication or external sharing. The on-screen RStudio device size is not what reviewers see.
 
 ```r
-ggsave("figure-3.pdf", plot, width = 90, height = 70, units = "mm")
-ggsave("figure-3.png", plot, width = 90, height = 70, units = "mm", dpi = 600)
+ggsave("figure-3.pdf", plot = p, width = 90, height = 70, units = "mm")
+ggsave("figure-3.png", plot = p, width = 90, height = 70, units = "mm", dpi = 600)
 ```
 
 For `patchwork` or `cowplot::plot_grid()` compositions, prefer `cowplot::save_plot()` over `ggsave()` — it handles compound-figure sizing more predictably [@cowplot-docs](bibliography.md#^cowplot-docs):
@@ -109,7 +109,3 @@ PDFs from the default `pdf` device may reference fonts the reviewer's machine do
 - Safe default: stick to `"sans"`, `"serif"`, `"mono"` and don't fight it.
 - When a specific typeface is required: use `extrafont` or `showtext` + the `cairo_pdf` device. The ggplot2 book treats this as "particularly challenging" [@wickham-2024](bibliography.md#^wickham-2024), so allow setup time and verify the exported PDF in a fresh viewer.
 - Verify the final PDF on a machine without your system fonts before declaring done.
-
-## Version-pin reminder
-
-Before exporting, confirm the project pins `ggplot2 (>= 3.5.0)` (in `DESCRIPTION` `Imports:`, `renv.lock`, or the environment manifest). This both finalises the `size` → `linewidth` split (3.4) and the legend-internals rewrite (3.5), so deprecation warnings don't surface mid-render [@ggplot2-news](bibliography.md#^ggplot2-news). Snippets copied from older blog posts, Stack Overflow answers, or older book editions are the common source of stale `size = ...` on line geoms — search and replace before merging.

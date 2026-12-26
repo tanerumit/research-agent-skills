@@ -36,14 +36,18 @@ For a bar chart with `fill` mapped to a second variable [@wickham-2024](bibliogr
 
 The choice is the question the figure is answering. Stack is the right default only when the absolute total is the primary message.
 
+For nonnegative vertical bars on a linear scale, use `scale_y_continuous(expand = expansion(mult = c(0, 0.05)))` when the bars should meet the panel edge at zero. This removes padding below the bars and leaves 5% of the data range above them.
+
+### Percentage labels
+
+Match the formatter to the units in the plotted column. For a fraction such as `0.25`, use `scale_y_continuous(labels = scales::label_percent())`. For an already-scaled percentage such as `25`, use `scale_y_continuous(labels = scales::label_percent(scale = 1))`. Both display `25%`. Bars normalised with `position = "fill"` use the fraction formatter.
+
 ## Multi-panel composition
 
 ```
                     ┌─ Same data, panels by a variable,
                     │  single story / single comparison?
                     │                                       → facet_wrap(~ var) / facet_grid(rows ~ cols)
-                    │                                         (discretise continuous vars first with
-                    │                                          cut_interval / cut_width / cut_number)
 Multi-panel? ───────┤
                     │  Different ggplot2 objects, share a page,
                     │  want operator syntax and free alignment? → patchwork
@@ -82,44 +86,19 @@ Reach for cowplot specifically when [@cowplot-docs](bibliography.md#^cowplot-doc
 2. You want `plot_grid(p1, p2, labels = c("A", "B"))` for fine-grained label control, or `save_plot()` for predictable export of compound figures.
 3. You must mix a base R plot beside ggplot2 plots in the same grid.
 
-## Palette decision tree
+## Palette implementation
 
-```
-Data is:
-├─ Continuous, no special midpoint            → scale_*_viridis_c()
-│                                               (option = "magma" | "plasma" | "cividis" for variants)
-├─ Continuous, divergent around a midpoint    → scale_*_gradient2(low, mid, high, midpoint)
-│                                               (midpoint = 0 for anomalies)
-├─ Discrete, ≤8 categories, accessible        → scale_*_viridis_d()
-│                                               or scale_*_brewer(palette = "Set2" | "Dark2")
-├─ Ordered discrete                           → scale_*_brewer(<sequential>) or scale_*_distiller()
-├─ Greyscale-only output                      → scale_*_grey() (discrete)
-│                                               scale_*_gradient(low, high) (continuous)
-└─ Custom set                                 → scale_*_manual(values = c(...))
-                                                or scale_*_gradientn(colours = c(...))
-```
+`data-visualization` owns palette choice and accessibility; this table implements the selected encoding. Do not substitute an ordered ramp for nominal categories merely because both accept discrete inputs.
 
-### Why the defaults need replacing
+| Selected design | ggplot2 implementation |
+|---|---|
+| Named nominal palette (e.g. Okabe–Ito) | `scale_colour_manual(values = named_colours)` |
+| Sequential continuous ramp | `scale_colour_viridis_c()` (or matching fill scale) |
+| Meaningful diverging midpoint | `scale_colour_gradient2(low, mid, high, midpoint)` |
+| Ordered discrete ramp | `scale_colour_viridis_d()` or selected sequential Brewer palette |
+| Explicit custom gradient | `scale_colour_gradientn(colours = ..., values = ...)` |
 
-- `scale_*_hue()` (default discrete) picks evenly spaced hues at constant luminance/chroma. It works for up to ~8 categories, **but is not colour-blind safe and collapses to one shade of grey in B&W** [@wickham-2024](bibliography.md#^wickham-2024). Replace for any publication figure.
-- `scale_*_continuous()` → `scale_*_gradient()` (default continuous) is a two-point linear interpolation. Acceptable but not perceptually uniform. Replace with viridis unless the figure has a meaningful midpoint (then `scale_*_gradient2()`).
-- `rainbow()` / Matlab-style jet palettes fail under colour-vision deficiencies and have sharp luminance jumps at hue boundaries [@viridis-vignette](bibliography.md#^viridis-vignette). Never use these.
-
-### Viridis variants
-
-- `viridis` — the original blue-to-yellow ramp. Safe default.
-- `magma`, `plasma`, `inferno` — alternative perceptually-uniform ramps with different aesthetic tone.
-- `cividis` — optimised for the most common colour-vision deficiencies; the safer choice if accessibility is the binding constraint [@viridis-vignette](bibliography.md#^viridis-vignette).
-- `mako`, `rocket` — newer additions, similar properties.
-- `turbo` — rainbow-style alternative without the worst pathologies of classical `rainbow()`, but perceptual uniformity is weaker than viridis proper [@viridis-vignette](bibliography.md#^viridis-vignette). Prefer viridis unless rainbow encoding is specifically requested.
-
-### ColorBrewer heuristics
-
-ColorBrewer was designed for cartography: palettes work best on large coloured areas, less well on small markers [@wickham-2024](bibliography.md#^wickham-2024).
-
-- Scatter plots with small markers → bright qualitative palettes (`Set1`, `Dark2`).
-- Bar charts with large coloured regions → subtler palettes (`Set2`, `Pastel1`).
-- Ordered discrete → sequential ColorBrewer palettes (`scale_*_brewer()`) or continuous analog (`scale_*_distiller()`).
+Keep named mappings and scale limits consistent across panels. Use direct labels, shape, linetype, or faceting for distinctions colour alone cannot reliably convey. Inspect at export size, including grayscale when required by the output medium.
 
 ### Building custom gradients
 

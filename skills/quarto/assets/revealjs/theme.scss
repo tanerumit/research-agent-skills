@@ -1,0 +1,21 @@
+/*-- scss:defaults --*/
+$font-family-sans-serif: system-ui, sans-serif;
+$presentation-font-size-root: 32px;
+$body-bg: #ffffff;
+$body-color: #182633;
+$link-color: #075985;
+
+/*-- scss:rules --*/
+.reveal a:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal .slides section,
+  .reveal .slide-background,
+  .reveal .fragment {
+    transition: none !important;
+    animation: none !important;
+  }
+}

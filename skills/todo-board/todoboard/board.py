@@ -1,4 +1,4 @@
-"""Board note I/O: frontmatter parse, queue math, id derivation, scaffolding.
+"""Board note I/O: frontmatter parse, queue rank, status edits and the note template.
 
 The read side uses ``yaml.safe_load`` on the frontmatter block. The write side
 (``add``) emits a hand-built template so field order, a bare ``queue:`` line,
@@ -19,10 +19,8 @@ import json
 import os
 import re
 import subprocess
-import time
-from contextlib import contextmanager
+import unicodedata
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -30,25 +28,76 @@ import yaml
 OUTCOMES = ("shipped", "dropped", "superseded")
 STATUSES = ("backlog", "active", "blocked")
 DEFAULT_STATUS = "backlog"
-#: The two note types. ``todo-item`` is work; ``watch-item`` is something true
-#: about the system that needs durable visibility but no action. A watch-item
-#: carries no ``status``, ``effort`` or ``queue``, and ``next`` never returns
-#: one — see SKILL.md "Two item types".
-ITEM_TYPES = ("todo-item", "watch-item")
+#: Merged into backlog on 2026-12-15. Older notes and closure histories may still
+#: carry it: ``parse_meta`` reads it as backlog, and nothing writes it.
+RETIRED_STATUS = "someday"
+#: Whose move a task is waiting for, mapped to the word views show. Notes store
+#: ``owner`` rather than "you", which an agent would read as itself.
+WAITING_ON = {"owner": "You", "agent": "Agent", "others": "Others", "time": "Time"}
+#: Longest ``waiting_for`` that views show whole.
+WAITING_FOR_MAX = 60
+#: The board's one note type. Kept as a tuple so ``check`` and ``parse_meta``
+#: share a single membership rule.
+ITEM_TYPES = ("todo-item",)
 DEFAULT_TYPE = "todo-item"
+#: The Overview callout's four line labels, in order. Each names the question
+#: its line answers, so a cold reader knows what to look for. ``check``
+#: requires these; ``add`` writes them.
+OVERVIEW_LABELS = ("Problem", "Outcome", "Effort", "Risk")
+#: The label sets earlier scaffolds wrote. Existing notes may keep them until
+#: migrated; ``check`` warns, and ``add`` never writes it.
+PREVIOUS_OVERVIEW_LABELS = (("Problem", "Outcome", "Size and unknowns"),
+                            ("What changes", "Why it matters", "What it takes"))
+#: The stub text ``add`` writes for each unfilled Overview line, in label order,
+#: and for the first Progress step. ``check`` flags any of them left in a note.
+OVERVIEW_PLACEHOLDERS = (
+    "<what is wrong or missing now>",
+    "<what is true once this is done>",
+    "<Low, Medium or High, then the work left>",
+    "<Low, Medium or High, then what could go wrong or is unknown>",
+)
+PREVIOUS_OVERVIEW_PLACEHOLDERS = (
+    "<Small, Medium or Large, then the main unknown>",
+    "<what will be different once this is done>",
+    "<what stays broken or harder if nobody does it>",
+    "<how big the job is, and the main open question>",
+)
+#: The word that opens the Effort and Risk lines.
+LEVELS = ("Low", "Medium", "High")
+_LEVEL_LINE = re.compile(rf"(?m)^> \*\*(Effort|Risk)\*\* [—-] ({'|'.join(LEVELS)})\b")
+
+
+def overview_labels_in(text: str) -> tuple[str, ...]:
+    """Return the label set a note's Overview uses: a previous one only when complete and unmixed."""
+    for labels in PREVIOUS_OVERVIEW_LABELS:
+        if (all(f"> **{label}**" in text for label in labels)
+                and not any(f"> **{label}**" in text for label in OVERVIEW_LABELS if label not in labels)):
+            return labels
+    return OVERVIEW_LABELS
+
+
+def overview_levels(text: str) -> dict[str, str]:
+    """The level that opens the Effort and Risk lines, lowercase; a line without one is left out."""
+    callout = re.search(r"(?m)^> \[!note\] Overview[ \t]*\n(?:>.*\n?)+", text)
+    return {label.lower(): level.lower() for label, level in _LEVEL_LINE.findall(callout.group(0))} if callout else {}
+
+
+def is_idea(text: str) -> bool:
+    """True for a captured idea: an Overview with only its Problem line, and no Progress yet."""
+    return (re.search(rf"(?m)^> \*\*{OVERVIEW_LABELS[0]}\*\* [—-] \S", text) is not None
+            and not any(f"> **{label}**" in text for label in (*OVERVIEW_LABELS[1:], PREVIOUS_OVERVIEW_LABELS[0][-1]))
+            and not re.search(r"(?m)^## Progress[ \t]*$", text))
+
+
+STEP_PLACEHOLDER = "<first step>"
+RESUME_LABELS = {"Next": "next_action", "Stop when": "stop_when", "Resume context": "resume_context"}
 
 _FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.DOTALL)
-#: The Overview callout's Trigger line, a watch-item's load-bearing field: the
-#: observable condition that would turn it into work. Read from the body rather
-#: than duplicated into frontmatter, so the callout stays its one source.
-_TRIGGER_RE = re.compile(r"(?m)^>\s*\*\*Trigger\*\*\s*[—-]\s*(?P<text>.+?)\s*$")
-_QUEUE_LINE_RE = re.compile(
-    r'(?m)^(?P<pre>queue:[ \t]*)(?P<quote>["\']?)(?P<num>\d+)(?P=quote)[ \t]*$')
-_UPDATED_LINE_RE = re.compile(r'(?m)^updated:[ \t]*(["\']?)[^\n]*\1[ \t]*$')
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
+#: Letters that Unicode does not decompose into a base letter and an accent.
+_PLAIN_LETTERS = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ð": "d", "ı": "i",
+                                "æ": "ae", "œ": "oe", "þ": "th", "ß": "ss"})
 _ITEM_ID = r"t(?:\d{10}[a-z]?|\d{6}[a-z])"
-_LOG_ID_RE = re.compile(rf"\|\s*({_ITEM_ID})\s*\|")
-_LOCK_STALE_AFTER = 60.0
 
 
 class ReservationLockTimeout(RuntimeError):
@@ -60,29 +109,19 @@ class ReservationLockTimeout(RuntimeError):
 # ---------------------------------------------------------------------------
 
 def parse_meta(text: str, *, types: tuple[str, ...] = ITEM_TYPES) -> dict:
-    """Parse a note's frontmatter; raise if its ``type`` is not in ``types``.
-
-    ``types`` defaults to both board types. Callers that want one kind pass it
-    explicitly — the filtering lives here rather than at each call site so a
-    note of the wrong type is rejected by the same rule everywhere.
-    """
+    """Parse a note's frontmatter; raise if its ``type`` is not in ``types``."""
     m = _FRONTMATTER_RE.match(text)
-    data = yaml.safe_load(m.group(1)) if m else None
+    try:
+        data = yaml.safe_load(m.group(1)) if m else None
+    except yaml.YAMLError as exc:
+        raise ValueError(f"frontmatter is not valid YAML ({getattr(exc, 'problem', None) or exc})") from exc
     if not isinstance(data, dict):
         raise ValueError("no frontmatter")
     if data.get("type") not in types:
         raise ValueError(f"not a board item of {types} (type={data.get('type')!r})")
+    if data.get("status") == RETIRED_STATUS:
+        data["status"] = DEFAULT_STATUS
     return data
-
-
-def trigger_of(text: str) -> str:
-    """The Overview callout's Trigger line, or "" when absent.
-
-    A watch-item with no writable trigger is the case the type exists to
-    refuse, so an empty return here is a lint signal, not a default.
-    """
-    m = _TRIGGER_RE.search(text)
-    return m.group("text").strip() if m else ""
 
 
 def queue_value(meta: dict) -> int | None:
@@ -105,81 +144,138 @@ def queue_sort_key(meta: dict) -> tuple[bool, int]:
     return (qv is None, qv if qv is not None else 0)
 
 
-def decrement_queue(text: str) -> str | None:
-    """Decrement the numeric ``queue:`` value in ``text``'s frontmatter by one.
+_STATUS_LINE_RE = re.compile(r'(?m)^status:[ \t]*(["\']?)[^\n]*\1[ \t]*$')
+#: The Progress heading plus an optional italic ``*Blocked …*`` reason line
+#: directly beneath it (blank lines allowed between) — note-anatomy's rule that a
+#: blocked item says why, in the one place `set_status` reads and writes.
+_PROGRESS_RE = re.compile(
+    r"(?m)^(?P<head>## Progress[ \t]*\n)(?P<gap>(?:[ \t]*\n)*)"
+    r"(?P<blocked>\*Blocked\b[^\n]*\*[ \t]*\n(?:[ \t]*\n)*)?")
 
-    Returns the rewritten note text, or None if the frontmatter has no numeric
-    queue line. Only the frontmatter block is touched. The new value is written
-    unquoted whatever the old quoting was: preserving ``"3"`` only defers the
-    rewrite to Obsidian, which unquotes it and leaves the note dirty.
+
+def blocked_reason_of(text: str) -> str:
+    """The note's italic ``*Blocked …*`` line under ``## Progress``, or ''."""
+    m = _PROGRESS_RE.search(text)
+    return m.group("blocked").strip() if m and m.group("blocked") else ""
+
+
+def progress_counts(text: str) -> tuple[int, int]:
+    """Count flat Progress steps, excluding fenced examples and other sections."""
+    done = total = 0
+    in_progress = False
+    fence = ""
+    for line in text.splitlines():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            token = marker.group(1)
+            if not fence:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = ""
+            continue
+        if fence:
+            continue
+        if re.fullmatch(r"## Progress\s*", line):
+            in_progress = True
+            continue
+        if in_progress and re.match(r"^#{1,2}\s", line):
+            break
+        if in_progress:
+            step = re.match(r"^[-*+] \[([ xX])\]\s+\S", line)
+            if step:
+                total += 1
+                done += step.group(1).lower() == "x"
+    return done, total
+
+
+def resume_fields(text: str) -> dict[str, str]:
+    """Read single-line restart cues from Progress, excluding fenced examples."""
+    fields = {key: "" for key in RESUME_LABELS.values()}
+    in_progress = False
+    fence = ""
+    for line in text.splitlines():
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            token = marker.group(1)
+            if not fence:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = ""
+            continue
+        if fence:
+            continue
+        if re.fullmatch(r"## Progress\s*", line):
+            in_progress = True
+            continue
+        if in_progress and re.match(r"^#{1,6}\s", line):
+            break
+        if in_progress:
+            for label, key in RESUME_LABELS.items():
+                if line.startswith(f"{label}:") and not fields[key]:
+                    fields[key] = line[len(label) + 1:].strip()
+    return fields
+
+
+def set_status(text: str, status: str, reason: str = "") -> str:
+    """Rewrite ``status:`` and keep the Progress blocked-reason line in step.
+
+    Moving to ``blocked`` with a ``reason`` writes ``*Blocked — <reason>.*``
+    under ``## Progress``, replacing any earlier reason line; moving to
+    ``blocked`` without one keeps the existing line. Leaving ``blocked``
+    removes the line, because a stale reason reads as current state. Raises
+    ValueError for an unknown status or a note without the fields to edit.
     """
+    if status not in STATUSES:
+        raise ValueError(f"unknown status `{status}`; expected one of {', '.join(STATUSES)}")
     fm = _FRONTMATTER_RE.match(text)
     if not fm:
-        return None
+        raise ValueError("note has no frontmatter")
     block = fm.group(1)
-    qm = _QUEUE_LINE_RE.search(block)
-    if not qm:
-        return None
-    new_line = f"{qm.group('pre')}{int(qm.group('num')) - 1}"
-    new_block = block[:qm.start()] + new_line + block[qm.end():]
-    return text[:fm.start(1)] + new_block + text[fm.end(1):]
+    sm = _STATUS_LINE_RE.search(block)
+    if sm:
+        block = block[:sm.start()] + f"status: {status}" + block[sm.end():]
+    else:
+        # A todo-item without the field reads as the default; add it after `effort`/`type`.
+        anchor = re.search(r"(?m)^(effort|type):[^\n]*$", block)
+        if not anchor:
+            raise ValueError("note has no status, effort, or type field to anchor status")
+        block = block[:anchor.end()] + f"\nstatus: {status}" + block[anchor.end():]
+    text = text[:fm.start(1)] + block + text[fm.end(1):]
 
-
-def stamp_updated(text: str, date: str) -> str | None:
-    """Rewrite the frontmatter's ``updated:`` value to ``date``.
-
-    Returns the rewritten note text, or None if there is no frontmatter or no
-    ``updated:`` line to stamp. Every board mutation that rewrites a note calls
-    this: an ``updated`` the tool never touches reports a stale date on a note
-    the tool itself changed, which is worse than having no field at all.
-    """
-    fm = _FRONTMATTER_RE.match(text)
-    if not fm:
-        return None
-    block = fm.group(1)
-    um = _UPDATED_LINE_RE.search(block)
-    if not um:
-        return None
-    new_block = block[:um.start()] + f"updated: {date}" + block[um.end():]
-    return text[:fm.start(1)] + new_block + text[fm.end(1):]
+    pm = _PROGRESS_RE.search(text)
+    if status == "blocked" and reason:
+        if not pm:
+            raise ValueError("note has no `## Progress` heading for the blocked reason")
+        # One line: only a single-line reason is recognised and removed again.
+        sentence = " ".join(reason.split()).rstrip(".")
+        line = f"*Blocked — {sentence}.*\n\n"
+        start = pm.end("gap")
+        end = pm.end("blocked") if pm.group("blocked") else start
+        if not pm.group("gap"):
+            line = "\n" + line
+        text = text[:start] + line + text[end:]
+    elif status != "blocked" and pm and pm.group("blocked"):
+        text = text[:pm.start("blocked")] + text[pm.end("blocked"):]
+    return text
 
 
 def slugify(text: str) -> str:
-    """Kebab-case slug: lowercase, non-alphanumerics collapsed to hyphens."""
-    return _SLUG_RE.sub("-", text.strip().lower()).strip("-")
+    """Kebab-case slug: lowercase without accents, other characters collapsed to hyphens."""
+    plain = unicodedata.normalize("NFKD", text.lower().translate(_PLAIN_LETTERS))
+    return _SLUG_RE.sub("-", "".join(c for c in plain if not unicodedata.combining(c))).strip("-")
 
 
-def current_time() -> datetime:
-    """Return the local wall-clock time; isolated for deterministic tests."""
-    return datetime.now()
+#: Generated slugs stop at a word boundary within this length; `--slug` is not capped.
+SLUG_MAX = 40
 
 
-def minute_stamp(now: datetime | None = None) -> str:
-    """Return a local ``YYMMDDHHMM`` stamp. Injectable for deterministic tests."""
-    return (now or current_time()).strftime("%y%m%d%H%M")
-
-
-def next_suffix(existing_ids: list[str], stamp: str) -> str:
-    """Return the next suffix for a minute-stamped ID.
-
-    The first item in a minute has no suffix; later items use ``a``, ``b``, and
-    so on. Only exact ``t<YYMMDDHHMM>`` IDs participate, so legacy date-letter
-    IDs stay readable without affecting new allocation.
-    """
-    prefix = f"t{stamp}"
-    suffixes: set[str] = set()
-    for item in existing_ids:
-        if not item.startswith(prefix):
-            continue
-        suffix = item[len(prefix):]
-        if suffix == "" or len(suffix) == 1 and suffix.islower():
-            suffixes.add(suffix)
-    if "" not in suffixes:
-        return ""
-    for letter in "abcdefghijklmnopqrstuvwxyz":
-        if letter not in suffixes:
-            return letter
-    raise ValueError(f"no free suffixes for {prefix}")
+def title_slug(title: str) -> str:
+    """Slug derived from a title, cut at the last whole word within ``SLUG_MAX``."""
+    slug = slugify(title)
+    if len(slug) <= SLUG_MAX:
+        return slug
+    cut = slug[:SLUG_MAX + 1].rfind("-")
+    return slug[:cut] if cut > 0 else slug[:SLUG_MAX]
 
 
 # ---------------------------------------------------------------------------
@@ -188,91 +284,41 @@ def next_suffix(existing_ids: list[str], stamp: str) -> str:
 
 def resolve_note(item_id: str, tasks: Path) -> Path:
     """Find the single task note for ``item_id``, or raise."""
-    matches = sorted(tasks.glob(f"{item_id}-*.md"))
+    if not re.fullmatch(r"t[0-9]+[a-z]?", item_id):
+        raise ValueError("Invalid task identity")
+    folder = tasks / item_id
+    if folder.is_symlink() or getattr(folder, "is_junction", lambda: False)():
+        raise ValueError("Task folders must not be links")
+    matches = sorted([*tasks.glob(f"{item_id}-*.md"), *folder.glob(f"{item_id}-*.md")])
     if not matches:
         raise FileNotFoundError(item_id)
     if len(matches) > 1:
         raise ValueError(f"{item_id}: {len(matches)} notes match — expected one")
+    if matches[0].is_symlink():
+        raise ValueError("Task notes must not be links")
     return matches[0]
 
 
-def existing_ids_for(stamp: str, tasks: Path) -> list[str]:
-    """Return IDs with a ``t<stamp>`` prefix already present under ``tasks``."""
-    prefix = f"t{stamp}"
-    ids: list[str] = []
-    for note in tasks.glob(f"{prefix}*.md"):
-        stem = note.name.split("-", 1)[0]
-        ids.append(stem)
-    return ids
-
-
-def derive_id(tasks: Path, *, now: datetime | None = None) -> str:
-    """Derive a ``t<YYMMDDHHMM>[a-z]`` ID, avoiding same-minute collisions."""
-    stamp = minute_stamp(now)
-    return f"t{stamp}{next_suffix(existing_ids_for(stamp, tasks), stamp)}"
+def git_environment() -> dict[str, str]:
+    """Preserve process settings while targeting Git at the explicit cwd root."""
+    env = dict(os.environ)
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+                "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                "GIT_PREFIX", "GIT_CONFIG_PARAMETERS"):
+        env.pop(key, None)
+    return env
 
 
 def worktree_roots(root: Path) -> list[Path]:
     """Return Git worktree roots, or only ``root`` outside a Git repository."""
     result = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=root,
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, encoding="utf-8", errors="surrogateescape",
+                            env=git_environment())
     if result.returncode:
         return [root]
     roots = [Path(line[9:]).resolve() for line in result.stdout.splitlines()
              if line.startswith("worktree ")]
     return roots or [root]
-
-
-def reserved_ids(root: Path, stamp: str) -> list[str]:
-    """Return same-minute IDs open or closed in any linked worktree."""
-    ids: set[str] = set()
-    for worktree in worktree_roots(root):
-        tasks = worktree / "dev" / "tasks"
-        if tasks.is_dir():
-            ids.update(existing_ids_for(stamp, tasks))
-        log = worktree / "dev" / "LOG.md"
-        if log.exists():
-            ids.update(item for item in _LOG_ID_RE.findall(log.read_text(encoding="utf-8"))
-                       if item.startswith(f"t{stamp}"))
-    return sorted(ids)
-
-
-@contextmanager
-def reservation_lock(root: Path, *, timeout: float = 10.0):
-    """Serialize ID allocation across Git worktrees; fall back outside Git."""
-    common = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root,
-                            capture_output=True, text=True)
-    if common.returncode:
-        yield
-        return
-    common_dir = Path(common.stdout.strip())
-    if not common_dir.is_absolute():
-        common_dir = (root / common_dir).resolve()
-    lock = common_dir / "todoboard-id-reservation.lock"
-    deadline = time.monotonic() + timeout
-    fd = None
-    while fd is None:
-        try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            try:
-                if time.time() - lock.stat().st_mtime > _LOCK_STALE_AFTER:
-                    lock.unlink()
-                    continue
-            except FileNotFoundError:
-                continue
-            if time.monotonic() >= deadline:
-                raise ReservationLockTimeout(str(lock))
-            time.sleep(0.05)
-    try:
-        os.write(fd, str(os.getpid()).encode())
-        yield
-    finally:
-        os.close(fd)
-        try:
-            lock.unlink()
-        except FileNotFoundError:
-            pass
 
 
 # ---------------------------------------------------------------------------
@@ -306,64 +352,34 @@ def _yaml_str(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-@dataclass(frozen=True)
-class NewNote:
-    """A scaffolded board note ready to write."""
-
-    item_id: str
-    path: Path
-    text: str
-
-
-def render_watch_note(item_id: str, title: str, *, area: str, created: str,
-                      updated: str, what: str = "", why: str = "",
-                      trigger: str = "", origin: str = "") -> str:
-    """Build a watch-item note: frontmatter + an Overview stub, and nothing else.
-
-    Field order: ``title, type, area, origin, created, updated``. ``origin`` is
-    optional and omitted entirely when blank — see ``render_note``. A watch-item carries
-    no ``status``, ``effort``, ``queue`` or ``branch`` — it does not advance,
-    so a state machine and a rank would be decoration that later reads as
-    neglect ("why has this sat in backlog for a year?").
-
-    No ``## Progress`` either: there are no steps. What replaces Effort is
-    **Trigger** — the observable condition that would turn this into work. It
-    is the field that keeps the type honest, so the stub says so rather than
-    leaving a blank a writer can skip past.
-    """
-    what = what or "<what is true about the system>"
-    why = why or "<why it needs to stay visible / what it costs to forget>"
-    trigger = trigger or "<the observable condition that would make this work>"
-    origin_line = f"origin: {_yaml_str(origin)}\n" if origin else ""
-    frontmatter = (
-        "---\n"
-        f"title: {_yaml_str(title)}\n"
-        "type: watch-item\n"
-        f"area: {_yaml_str(area)}\n"
-        f"{origin_line}"
-        f"created: {created}\n"
-        f"updated: {updated}\n"
-        "---\n"
-    )
-    body = (
-        "\n"
-        "> [!note] Overview\n"
-        f"> **What** — {what}\n"
-        f"> **Why** — {why}\n"
-        f"> **Trigger** — {trigger}\n"
-    )
-    return frontmatter + body
+def validate_progress(steps: list[str] | None, next_action: str | None) -> None:
+    """Reject supplied progress fields that cannot occupy one nonempty line."""
+    for label, values in (("step", steps or []),
+                          ("next action", [] if next_action is None else [next_action])):
+        for value in values:
+            if not value.strip() or len(value.splitlines()) != 1 or "\r" in value or "\n" in value:
+                raise ValueError(f"Each {label} must be a nonempty single line")
 
 
-def render_note(item_id: str, title: str, *, effort: int, area: str,
+def _with_step_ids(steps: list[str]) -> list[str]:
+    """Number supplied steps S1, S2, ...; steps the author already gave IDs (S3, F1) stay as written."""
+    stripped = [step.strip() for step in steps]
+    if any(re.match(r"[A-Z]{1,3}\d+\b", step) for step in stripped):
+        return stripped
+    return [f"S{number} {step}" for number, step in enumerate(stripped, 1)]
+
+
+def render_note(item_id: str, title: str, *, area: str, sequence: int | None = None,
                 queue: int | None, created: str, updated: str,
                 status: str = DEFAULT_STATUS,
                 branch: str = "", origin: str = "",
-                what: str = "", why: str = "", effort_word: str = "") -> str:
+                problem: str = "", outcome: str = "", effort: str = "", risk: str = "",
+                steps: list[str] | None = None, next_action: str | None = None,
+                waiting_on: str = "", waiting_for: str = "") -> str:
     """Build the note text: frontmatter + an Overview stub + a Progress stub.
 
-    Field order: ``title, type, status, branch, effort, area, origin, queue,
-    created, updated``. ``branch`` is optional and stores only a portable Git
+    Field order: ``title, type, sequence, status, branch, area, waiting_on,
+    waiting_for, origin, queue, created, updated``; ``sequence`` appears only on persistent boards. ``branch`` is optional and stores only a portable Git
     ref; the current worktree path is discovered at runtime.
     ``status`` is the state machine (``backlog``/``active``/``blocked``); fresh
     items default to ``backlog``. ``queue`` is emitted bare when unranked and
@@ -374,88 +390,50 @@ def render_note(item_id: str, title: str, *, effort: int, area: str,
     omitted entirely when blank — an empty ``origin:`` in every note would make
     a board that does not use the field look like one that forgot to fill it.
 
-    The body scaffolds the two specified sections and stops. ``## Refs`` and
+    The body scaffolds the two specified sections and stops. ``## References`` and
     any further working-draft headings are conventions an item earns, not
     empty headings printed up front.
 
-    This is the ``todo-item`` template; ``render_watch_note`` is the other one.
+    This is the board's single note template.
     """
+    validate_progress(steps, next_action)
+    progress = "" if next_action is None else f"Next: {next_action.strip()}\n\n"
+    progress += "".join(f"- [ ] {step}\n" for step in (_with_step_ids(steps) if steps else [STEP_PLACEHOLDER]))
     queue_line = f"queue: {queue}" if queue is not None else "queue:"
     branch_line = f"branch: {_yaml_str(branch)}\n" if branch else ""
     origin_line = f"origin: {_yaml_str(origin)}\n" if origin else ""
+    waiting_lines = f"waiting_on: {waiting_on}\n" if waiting_on else ""
+    waiting_lines += f"waiting_for: {_yaml_str(waiting_for)}\n" if waiting_for else ""
+    sequence_line = f"sequence: {sequence}\n" if sequence is not None else ""
     frontmatter = (
         "---\n"
         f"title: {_yaml_str(title)}\n"
         "type: todo-item\n"
+        f"{sequence_line}"
         f"status: {status}\n"
         f"{branch_line}"
-        f"effort: {effort}\n"
         f"area: {_yaml_str(area)}\n"
+        f"{waiting_lines}"
         f"{origin_line}"
         f"{queue_line}\n"
         f"created: {created}\n"
         f"updated: {updated}\n"
         "---\n"
     )
-    if not effort_word:
-        effort_word = "large" if effort == 2 else "small"
-    what = what or "<what the change is>"
-    why = why or "<why it's worth doing / what it unblocks>"
+    values = (problem, outcome, effort, risk)
+    # A bare `>` between lines makes each label its own paragraph in every renderer.
+    lines = ">\n".join(f"> **{label}** — {value or placeholder}\n"
+                       for label, value, placeholder in zip(OVERVIEW_LABELS, values, OVERVIEW_PLACEHOLDERS))
     body = (
         "\n"
         "> [!note] Overview\n"
-        f"> **What** — {what}\n"
-        f"> **Why** — {why}\n"
-        f"> **Effort** — {effort_word}\n"
+        f"{lines}"
         "\n"
         "## Progress\n"
         "\n"
-        "- [ ] <first step>\n"
+        f"{progress}"
     )
     return frontmatter + body
-
-
-def scaffold_note(tasks: Path, title: str, *, effort: int = 1, area: str = "",
-                  queue: int | None = None, slug: str | None = None,
-                  status: str = DEFAULT_STATUS,
-                  branch: str = "", origin: str = "",
-                  what: str = "", why: str = "", now: datetime | None = None,
-                  existing_ids: list[str] | None = None,
-                  item_type: str = DEFAULT_TYPE, trigger: str = "") -> NewNote:
-    """Derive an id and build the note text and path for a new board item.
-
-    Does not write to disk — the caller writes ``NewNote.text`` to
-    ``NewNote.path``. ``slug`` defaults to a slugified ``title``. Fresh
-    todo-items default to ``status: backlog``.
-
-    ``item_type="watch-item"`` selects the other template. The ID scheme,
-    reservation lock and file naming are shared deliberately: both kinds live
-    in one board under one ID space, which is the whole point of the second
-    type. ``effort``/``queue``/``status``/``branch`` are ignored for a
-    watch-item rather than rejected, so a caller passing defaults is not an
-    error.
-    """
-    if item_type not in ITEM_TYPES:
-        raise ValueError(f"unknown item type {item_type!r}; expected one of {ITEM_TYPES}")
-    instant = now or current_time()
-    stamp = minute_stamp(instant)
-    item_id = (f"t{stamp}{next_suffix(existing_ids, stamp)}"
-               if existing_ids is not None else derive_id(tasks, now=instant))
-    the_slug = slug or slugify(title) or "item"
-    path = tasks / f"{item_id}-{the_slug}.md"
-    stamp_date = instant.date().isoformat()
-    if item_type == "watch-item":
-        text = render_watch_note(
-            item_id, title, area=area, created=stamp_date, updated=stamp_date,
-            what=what, why=why, trigger=trigger, origin=origin,
-        )
-    else:
-        text = render_note(
-            item_id, title, effort=effort, area=area, queue=queue, status=status,
-            branch=branch, origin=origin, created=stamp_date, updated=stamp_date,
-            what=what, why=why,
-        )
-    return NewNote(item_id=item_id, path=path, text=text)
 
 
 # ---------------------------------------------------------------------------
@@ -469,16 +447,10 @@ class Item:
     item_id: str
     path: Path
     meta: dict
-    #: A watch-item's Trigger line, read from the body. Empty for todo-items.
-    trigger: str = ""
 
     @property
     def item_type(self) -> str:
         return str(self.meta.get("type") or DEFAULT_TYPE)
-
-    @property
-    def is_watch(self) -> bool:
-        return self.item_type == "watch-item"
 
     @property
     def title(self) -> str:
@@ -493,13 +465,71 @@ class Item:
         return str(self.meta.get("area", "") or "")
 
     @property
-    def effort(self):
-        return self.meta.get("effort")
+    def waiting_on(self) -> str | None:
+        """Whose move is next (a ``WAITING_ON`` key), or None when unset or unknown."""
+        value = self.meta.get("waiting_on")
+        return value if isinstance(value, str) and value in WAITING_ON else None
+
+    @property
+    def waiting_for(self) -> str:
+        """What is needed from them, on one line."""
+        return " ".join(str(self.meta.get("waiting_for") or "").split())
+
+    @property
+    def waiting_label(self) -> str:
+        """The one text every view shows, such as ``You: approve the three checks``."""
+        if self.waiting_on is None:
+            return ""
+        who = WAITING_ON[self.waiting_on]
+        return f"{who}: {self.waiting_for}" if self.waiting_for else who
+
+    @property
+    def autonomous(self) -> bool:
+        """Marked safe for an agent to start and finish alone, low risk, and an agent can start now."""
+        return (self.meta.get("autonomous") is True and self.waiting_on == "agent"
+                and self.status in ("backlog", "active") and self.levels.get("risk") == "low")
+
+    @property
+    def levels(self) -> dict[str, str]:
+        """The note's ``effort`` and ``risk`` levels, each absent when its line states none."""
+        try:
+            return overview_levels(self.path.read_text(encoding="utf-8"))
+        except OSError:
+            return {}
 
     @property
     def status(self) -> str:
-        """State-machine status; missing/blank defaults to ``backlog``."""
+        """The state the note declares; ticked steps never imply that work is under way."""
         return str(self.meta.get("status") or DEFAULT_STATUS)
+
+    @property
+    def idea(self) -> bool:
+        """A backlog item captured as a title and one Problem sentence."""
+        try:
+            return self.status == "backlog" and is_idea(self.path.read_text(encoding="utf-8"))
+        except OSError:
+            return False
+
+    @property
+    def progress(self) -> tuple[int, int]:
+        try:
+            return progress_counts(self.path.read_text(encoding="utf-8"))
+        except OSError:
+            return 0, 0
+
+    @property
+    def status_label(self) -> str:
+        if self.idea:
+            return "backlog (idea)"
+        done, total = self.progress
+        state = self.status
+        return f"{state} ({done}/{total})" if total and state in {"active", "backlog", "blocked"} else state
+
+    def progress_fields(self) -> dict:
+        """Shared machine-readable progress and presentation for board consumers."""
+        done, total = self.progress
+        return {"status_label": self.status_label,
+                "progress": {"done": done, "total": total}}
 
     @property
     def branch(self) -> str:
@@ -512,35 +542,10 @@ class Item:
 
         Free text in the project's own vocabulary (``R10``, ``2026-Q3``,
         ``onboarding``) — the board neither validates nor infers it, so a blank
-        means "no owning bundle", never "not filled in yet". Both item types
-        carry it: a watch-item's trigger is read against the same backlog.
+        means "no owning bundle", never "not filled in yet".
         """
         return str(self.meta.get("origin") or "")
 
     @property
     def blocked(self) -> bool:
         return self.status == "blocked"
-
-
-def load_items(tasks: Path, *, item_type: str | None = DEFAULT_TYPE) -> list[Item]:
-    """Load board notes under ``tasks``, sorted by queue (unranked last).
-
-    ``item_type`` defaults to ``todo-item``, which is what every pre-existing
-    caller means by "the board": ``next``, ``render``'s open table and
-    ``worktrees`` all ask for work. That default is load-bearing — it is why
-    ``next`` never returns a watch-item without ``next`` knowing the type
-    exists. Pass ``"watch-item"`` for the watch set, or ``None`` for both.
-    """
-    types = ITEM_TYPES if item_type is None else (item_type,)
-    items: list[Item] = []
-    for note in sorted(tasks.glob("t*.md")):
-        text = note.read_text(encoding="utf-8")
-        try:
-            meta = parse_meta(text, types=types)
-        except ValueError:
-            continue
-        item_id = note.name.split("-", 1)[0]
-        items.append(Item(item_id=item_id, path=note, meta=meta,
-                          trigger=trigger_of(text)))
-    items.sort(key=lambda it: queue_sort_key(it.meta))
-    return items

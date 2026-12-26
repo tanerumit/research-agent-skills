@@ -1,58 +1,64 @@
 # Change factors — decision tree
 
-Load when computing change factors (delta-change construction) or reviewing a change-factor pipeline. This file covers *which* form to use, *when* to floor, and *when not* to use change factors at all.
+Load when computing change factors (delta-change construction) or reviewing a change-factor pipeline. This file covers which form to use, when to floor, and when not to use change factors at all. For overlaying factors on a stress-test surface, use `climate-stress-testing`.
 
 ## Step 1 — Should change factors be used at all?
 
-Change factors are the right tool when:
+Delta change applies a model change signal to observations. It conserves the observed sequence and its spatial, temporal and multivariate dependence, so it is sensible only when those can be assumed unchanged ([@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction); [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021)).
 
-- Workflow needs an observed weather sequence modified by a model-derived signal (preserves observed temporal, spatial, multivariate dependence structure) [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
-- Decision is sensitive to long-term mean shifts at monthly-or-coarser resolution (water resources, irrigation demand, catchment yield).
-- An ISIMIP-distributed forcing is *not* the input — for ISIMIP forcings, the bias-adjusted projection time series is itself impact-ready and a second change-factor layer reapplies a correction the data already carries ([@lange-2019-isimip3basd](bibliography.md#^lange-2019-isimip3basd); [@frieler-2017-isimip2b](bibliography.md#^frieler-2017-isimip2b)).
+Use change factors when:
 
-Change factors are the **wrong** tool when:
+- the workflow needs an observed sequence modified by a model-derived signal, keeping its sequence rather than generating changed persistence or dependence;
+- the decision rests on long-term mean shifts at monthly or coarser resolution (water resources, irrigation demand, catchment yield);
+- descriptive historical-to-future deltas are needed from a product already adjusted at source (see `SKILL.md` § Dataset families).
 
-- Decision is sensitive to changes in dependence structure — storm-track shifts, monsoon onset, compound hot-dry events, sub-daily extremes. The delta-change assumption (observed dependence unchanged under future climate) breaks here ([@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021); [@ipcc-ar6-wg1-ch12-2021](bibliography.md#^ipcc-ar6-wg1-ch12-2021)).
-- Decision needs day-to-day variability changes (variance, persistence). Delta-change holds variance constant by construction; use bias-adjusted projection series or a weather generator instead.
-- Source already carries a bias adjustment with trend preservation (ISIMIP). Use the source directly.
+Do not use them when:
+
+- the construction must represent changing persistence, storm sequencing or compound dependence that simple factors cannot encode; use an adjusted projection series or a weather generator instead;
+- the proposed operation adds a correction to an already adjusted series without an established need; first establish that need and its effect on the source method's preserved signal *(practice; not source-backed)*.
+
+Within a group receiving one constant factor, an additive shift preserves variance, while multiplication by `c` scales variance by `c²`. Positive constant affine transformations preserve within-group ranks and correlation, but month-, location- or variable-specific factors can change full-record variance, cross-boundary persistence and spatial or multivariate dependence. These algebraic effects do not supply projected changes in variability or persistence.
 
 ## Step 2 — Additive or multiplicative, by variable
 
-| Variable | Default form | Reason | Caveats |
-|---|---|---|---|
-| Temperature (`tas`, `tasmin`, `tasmax`) | Additive: `T_fut − T_hist` | Temperature is on an interval scale; absolute shifts compose naturally; multiplicative ratios on Celsius are unit-dependent and on Kelvin are tiny | None at this scale |
-| Precipitation (`pr`) | Multiplicative: `P_fut / P_hist` | Precipitation is non-negative and scale-spanning; ratios preserve dimensionless change | Dry-month floor required (Step 3); breaks down where `P_hist → 0` |
-| Solar radiation (`rsds`) | Multiplicative | Non-negative, scale-spanning | Floor at climatological minimum if night-time means included |
-| Wind speed (`sfcWind`) | Multiplicative | Non-negative | Same as radiation |
-| Specific humidity (`huss`) | Multiplicative | Non-negative | Combine with temperature factor before deriving relative humidity |
-| Relative humidity (`hurs`) | Additive (in %) **or** derive from `huss`+`tas` | Bounded 0–100% so multiplicative ratios saturate near the bound | Prefer derive-from-state over a direct factor |
-| Sea-level pressure (`psl`) | Additive | Bounded narrowly around 1013 hPa; additive shifts are unambiguous | None |
-| Reference evapotranspiration (`ETref`) | Multiplicative | Non-negative; varies by an order of magnitude across climate zones | Compute from `tas`, `rsds`, `huss`, `sfcWind` *after* applying their respective factors rather than factoring ETref directly |
+Additive changes suit temperature and relative changes suit positive variables such as precipitation [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction). ISIMIP3BASD applies changes additively for `tas`, `psl` and `rlds` and primarily multiplicatively for `pr`, `sfcWind` and the temperature range [@frieler-2026-isimip3b](bibliography.md#^frieler-2026-isimip3b). The remaining rows are practice *(practice; not source-backed)*.
 
-## Step 3 — Dry-month floor for precipitation
+| Variable | Default form | Caveats |
+|---|---|---|
+| Temperature (`tas`, `tasmin`, `tasmax`) | Additive: `T_fut − T_hist` | Ratios on Celsius are unit-dependent |
+| Precipitation (`pr`) | Multiplicative: `P_fut / P_hist` | Dry-month handling required (Step 3) |
+| Sea-level pressure (`psl`), downwelling longwave (`rlds`) | Additive | None at this scale |
+| Wind speed (`sfcWind`) | Multiplicative | Non-negative |
+| Solar radiation (`rsds`) | Multiplicative | Floor at the climatological minimum if night-time means are included |
+| Specific humidity (`huss`) | Multiplicative | Combine with the temperature factor before deriving relative humidity |
+| Relative humidity (`hurs`) | Additive (in %), or derive from `huss` and `tas` | Bounded, so ratios saturate near 100%; prefer derivation |
+| Reference evapotranspiration | Recompute from factored inputs | Do not factor it directly |
 
-Multiplicative deltas blow up when the historical baseline approaches zero. Three options, in order of preference:
+## Step 3 — Dry-month handling for precipitation
 
-1. **Skip the month** — if a calendar month has fewer than `N` wet days (e.g., < 3 days with `P > 0.1 mm`) in the baseline period, omit it from the factor calculation and carry the annual or seasonal factor through instead. Preserves zero where the observed climatology is essentially zero.
-2. **Additive fallback** — switch to `P_fut − P_hist` (in mm/day) for months where `P_hist < threshold`. Avoids divide-by-small but loses the dimensionless property; document the variable's units carefully because additive precipitation deltas are unit-bearing.
-3. **Floor the ratio** — clip `P_fut / P_hist` to `[1/R_max, R_max]` for some plausibility envelope (e.g., `R_max = 3`). Crudest option; only use when downstream consumers cannot accept variable-length factor series.
+*(practice; not source-backed)* Multiplicative factors blow up when the baseline approaches zero. Options, in order of preference:
 
-Prefer option 1 when the workflow can tolerate omitted or inherited dry-month factors. Document the choice in the change-factor output's metadata so downstream consumers know how zeros propagate.
+1. **Skip the month.** If a calendar month has fewer than `N` wet days (e.g., fewer than 3 days with `P > 0.1 mm`) in the baseline, omit it and carry the seasonal or annual factor instead.
+2. **Additive fallback.** Use `P_fut − P_hist` (mm/day) where `P_hist` is below a threshold; record the units, because additive precipitation deltas are unit-bearing.
+3. **Clip the ratio.** Clip to `[1/R_max, R_max]` (e.g., `R_max = 3`) only when downstream consumers cannot accept variable-length factor series.
 
-## Step 4 — Preserve the seasonal cycle
+Record the chosen strategy in output metadata. For a descriptive change table, keep the absolute change when a dry or zero reference makes a ratio undefined; mark the relative result unavailable with its reason, and never turn an undefined ratio into zero.
 
-- Compute factors **per calendar month** (12 values per `(model, scenario, horizon)` tuple), not as an annual mean. Monthly resolution captures the seasonality of warming and precipitation shifts (winter vs summer differ by sign in many regions) [@ipcc-ar6-wg1-ch12-2021](bibliography.md#^ipcc-ar6-wg1-ch12-2021).
-- If the workflow needs sub-monthly granularity, prefer a quantile-based factor (one per month × percentile) over a daily factor — daily change is too noisy at typical model resolution to support a per-day factor robustly.
-- Quantile delta mapping (QDM) bias-corrects quantiles while preserving model-projected change in those quantiles [@cannon-2015-qdm](bibliography.md#^cannon-2015-qdm). QDM is *not* a change factor — it is a bias adjustment that delivers a corrected projection series — but the change-preservation logic motivates the per-quantile approach when a richer factor than mean-per-month is needed.
+## Window and calendar contract
+
+Record both requested and effective reference and future windows. When a statistic needs complete seasons or water years, build the window from the declared calendar and reporting-year start, exclude incomplete edge periods and report their count. If the requested window lies outside the source, mark the result unavailable rather than shortening it silently. Choose the window length for the question and data support; there is usually no perfect baseline, so test sensitivity to it [@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021).
+
+## Step 4 — Seasonal resolution
+
+- Compute factors per calendar month (12 per model, scenario and horizon), not as an annual mean *(practice; not source-backed)*.
+- For sub-monthly detail, prefer per-month quantile factors over daily factors, which are too noisy to support *(practice; not source-backed)*. Trend-preserving quantile mapping keeps the simulated change per quantile and is a bias adjustment, not a change factor, but its logic motivates per-quantile factors ([@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction); [@frieler-2026-isimip3b](bibliography.md#^frieler-2026-isimip3b)).
+- Express precipitation change as a percentage except where absolute thresholds matter [@ipcc-ar6-wg1-ch1-2021](bibliography.md#^ipcc-ar6-wg1-ch1-2021).
 
 ## Step 5 — Apply, then sanity-check
 
-Apply factors to the observed series and sanity-check before passing downstream:
+Apply factors to the observed series, then check before passing downstream *(practice; not source-backed)*:
 
-- Temperature deltas should fall within the plausible regional range for the chosen forcing — typically 0.5–5 °C for mid-century horizons under SSP-RCP scenarios; values far outside this range usually indicate a unit error (K vs °C mix), a calendar mismatch (wrong baseline window), or a single-member outlier presented as a multi-model mean [@ipcc-ar6-wg1-ch4-2021](bibliography.md#^ipcc-ar6-wg1-ch4-2021).
-- Precipitation multiplicative deltas should not exceed published ensemble envelopes by an unreasonable factor — most regional summaries fall in `[0.7, 1.4]` at mid-century; factors above 2 or below 0.5 outside the tropics warrant a unit check (`kg m-2 s-1` vs `mm/day`) or a dry-month-floor review.
-- Deeper observed-vs-modeled validation (gridded climatology comparison, station-network reanalysis) belongs to `hydro-model-validation`, not here.
-
-## References
-
-Resolve citation keys in `bibliography.md`.
+- Temperature deltas far from the archive's own spread for the region usually mean a K/°C mix, a wrong baseline window or a single member presented as a multi-model mean.
+- Precipitation factors far from the archive's spread call for a unit check (flux versus depth) or a dry-month review.
+- Where a provider product covers the region, compare the deltas with it; flag a disagreement for calendar and member review as well as units and baseline.
+- Deeper observed-versus-modelled validation belongs to `hydrologic-modeling`.

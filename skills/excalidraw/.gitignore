@@ -2,4 +2,4 @@
 *.png
 uv.lock
 __pycache__/
-references/excalidraw-bundle.js
+scripts/excalidraw-bundle.js

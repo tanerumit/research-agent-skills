@@ -1,49 +1,20 @@
-# DEVLOG Template
+# DEVLOG fallback template
 
-Load this file only when creating a new DEVLOG.md on a feature branch for the first time.
-
-## Template
-Copy this exactly as the starting content of `DEVLOG.md` at the repo root.
+Load only when creating a branch-local `DEVLOG.md` because no existing project task or handoff record can serve its reader. Adapt the fields to the real need; do not add empty sections, a session count, or a timeline by default.
 
 ```markdown
-# DEVLOG: <branch-name>
+# <branch purpose>
 
-**Timeline:**
-- YYYY-MM-DD HH:MM → Started
+## Resume here
 
-## Objective
-<What this branch is trying to achieve, in plain language>
+- Outcome: <one sentence>
+- State: <what Git and artifacts show>
+- Next action: <one concrete action>
+- Blocker or decision: <only if unresolved>
 
-## Pass Criteria
-<Explicit conditions that must be met for the task to be considered done>
+## Evidence to carry forward
 
-## Sessions
-
-### YYYY-MM-DD
-**Done:**
--
-
-**Pending:**
--
-
-**Issues / Notes:**
--
+- <settled decision, relevant artifact, or exact check and result>
 ```
 
-## Timeline format
-Add one line per session under `**Timeline:**`, always with date and time.
-
-| Status | When to use | Appears |
-|---|---|---|
-| `Started` | When DEVLOG is first created | Exactly once |
-| `In Progress (session N)` | At the end of every subsequent session | Once per session |
-| `Completed` | When the branch merges successfully into the trunk | Exactly once |
-| `Abandoned` | On explicit user request only | Exactly once |
-
-Example of a fully populated timeline:
-```
-- 2026-04-01 09:15 → Started
-- 2026-04-01 14:32 → In Progress (session 1)
-- 2026-04-02 10:05 → In Progress (session 2)
-- 2026-04-03 08:45 → Completed
-```
+Keep machine-specific paths and managed claim or lock state out of this file. At completion, promote lasting evidence and remove the fallback with the task branch; do not create another copy for closure.

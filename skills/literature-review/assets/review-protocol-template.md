@@ -1,114 +1,68 @@
 ---
 title: "<Review title>"
-review-type: "narrative | scoping | rapid | systematic | systematic-map"
-author: "<name>"
+mode: "narrative | rapid | scoping | systematic"
 date-started: "YYYY-MM-DD"
-status: "protocol | searching | screening | synthesis | complete"
+status: "protocol | searching | screening | extraction | synthesis | complete"
 ---
 
 # <Review title>
 
-> Copy this file into the review's working folder and fill it in. Domain-neutral
-> skeleton — delete sections that do not apply to the chosen review type (see the
-> `review-types.md` matrix).
+> Copy into the review folder as `protocol.md`. Keep the sections the mode needs; narrative mode
+> needs sections 1 to 3 in a few lines each. Executed searches go in `search-log.md`, records in
+> `ledger.csv`, evidence in `evidence.md`.
 
-## 1. Question and scope
+## 1. Purpose and question
 
-- **Review type:** <type, with one-line justification>
+- **Feeds:** <manuscript background | review paper | proposal | method choice>
+- **Contribution (review paper only):** <evidence of effect | state-of-knowledge map | theory or framework | research agenda>; adds to existing reviews: <what>
+- **Mode and why:** <mode; one line>
 - **Question:** <one sentence>
-- **Frame:** <PICO / PECO / PCC / SPIDER / concept decomposition>
-  - Population / Sample:
-  - Intervention / Exposure / Concept:
-  - Comparator:
-  - Outcome / Evaluation:
-  - Context:
-- **Objectives:** <2–4 bullets>
-- **Gold set (known-relevant papers, 3–10):** <list — the final search must
-  retrieve all of these; a miss means the strategy has a hole>
-- **Stopping rules:** <saturation: N consecutive rounds with no new includes
-  (default 2), and/or a declared effort cap; report which fired>
+- **Frame:** <PICO/PECO | method-performance | PCC | SPIDER | concepts>
+  - <element>: <value>
+- **Out of scope:** <two or three adjacent topics>
 
-## 2. Inclusion / exclusion criteria
-
-Fix these before screening.
+## 2. Criteria
 
 | Criterion | Include | Exclude |
 |---|---|---|
 | Date range | | |
 | Language | | |
-| Study / evidence type | | |
-| Geography / system | | |
-| Other | | |
+| Publication type, incl. gray literature | | |
+| System and geography | | |
+| Evidence type | | |
+| Outcome or metric reported | | |
 
-## 3. Search strategy
+**Full-text exclusion reasons:** <fixed list of categories>
 
-One block per source. Record enough to paste the search back in verbatim.
+## 3. Sources and stopping rules
 
-### Database: <name>
-- Date searched: YYYY-MM-DD
-- Date range:
-- Search string:
-  ```
-  <exact string as run>
-  ```
-- Results: <n>
+- **Anchors (verified papers):** <cite keys or DOIs>
+- **Planned sources:** <Zotero collections; OpenAlex; Scopus; Web of Science; gray repositories>
+- **Not accessible:** <sources and the resulting limitation>
+- **Concepts and variants:** <concept: variants>
+- **Source plan complete when:** <rule>
+- **Citation chasing stops when:** <round definition and yield rule>
+- **Core set, narrative and rapid modes:** <size; tiers used>
+- **Effort cap, if any:** <cap and what it may leave unreached>
+- **Update plan:** <when the search will be rerun before delivery>
 
-### Gray literature: <source>
-- Date searched: YYYY-MM-DD
-- Query / approach:
-- Results: <n>
+## 4. Extraction and appraisal
 
-### Snowballing
-- Backward (reference lists of: …):
-- Forward ("Cited by" of: …):
+- **Extraction fields:** <fields, fixed before extraction>
+- **Appraisal:** <not required | approach per evidence type>
+- **Confidence statement:** <evidence and agreement | GRADE or CEE | none>
 
-## 4. Screening flow (PRISMA / ROSES)
+## 5. Synthesis plan
 
-```
-Records identified (all sources):     n =
-Duplicates removed:                   n =
-Records screened (title/abstract):    n =
-  Excluded:                           n =
-Full texts assessed:                  n =
-  Excluded (with reasons, below):     n =
-Studies included:                     n =
-```
+- **Form:** <narrative with comparison table | taxonomy | evidence map | concept matrix | meta-analysis>
+- **Grouping and harmonization:** <outcome, context, baseline period, units>
+- **Dependence handling:** <shared basins, ensembles, models>
 
-**Full-text exclusion reasons:** <reason — count>
+## 6. Amendments
 
-> Single reviewer: state this as a limitation. Double-screen a 10–20% sample and
-> report the error rate.
+| Date | Change | Reason | Records affected | Re-screening or re-extraction |
+|---|---|---|---|---|
 
-## 5. Data extraction
+## 7. Limitations
 
-Fix fields before extraction. One row per included study.
-
-| Study (author, year) | Design / data | System / region | Key finding | Quality / reliability | Notes |
-|---|---|---|---|---|---|
-
-One evidence record per reusable claim (schema and promotion gate:
-`references/appraisal-and-reporting.md`).
-
-| Evidence ID | Source (cite key) | Source type | Supports / contradicts | Method / data | Limitation | Claim strength |
-|---|---|---|---|---|---|---|
-
-## 6. Critical appraisal
-
-- **Tool used:** <CEE primary-study validity / CEESAT / GRADE / other — justify>
-- **Per-study ratings:** <summary or table>
-- **Certainty of evidence:** <if graded>
-
-## 7. Synthesis
-
-- **Approach:** <thematic narrative / meta-analytic — justify by evidence structure>
-- **Themes:** <list>
-- **Heterogeneity / contradictions:** <named, not hidden>
-- **Evidence gaps:** <list>
-
-## 8. Limitations
-
-- <single-reviewer, database access, gray-literature coverage, search date, etc.>
-
-## References
-
-<Verify each citation against its source; format the bibliography with dedicated citation tooling.>
+- <single reviewer; inaccessible sources; languages; caps; search cutoff>

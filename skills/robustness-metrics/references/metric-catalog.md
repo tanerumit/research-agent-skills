@@ -25,7 +25,7 @@ McPhail et al. [-@mcphail-2018](bibliography.md#^mcphail-2018) show that **every
 - **T2 — scenario-subset selection.** Choose which scenarios `S' ⊆ S` the calculation sees: *worst-case*, *best-case*, *worst-and-best*, *all*, the *worst half* (below the median), or a set of *percentiles*.
 - **T3 — robustness-metric calculation.** Reduce the subset to one number: *identity* (single scenario), *mean*, *sum*, *weighted mean* (DM-weighted blend of two scenarios), *variance/standard deviation*, *mean-variance*, *skewness* (percentile-based), or *kurtosis/peakedness* (percentile-based).
 
-**T3 dominates agreement:** a pair of metrics sharing the same T3 almost always ranks alternatives the same way; different T3 almost always disagrees. T1 and T2 are secondary. This is why every family below carries its signature.
+**Agreement is empirical, not guaranteed by T3.** McPhail's studied cases show a tendency toward T3-related agreement; do not generalize it into a redundancy or acceptance rule. T1/T2 can be decisive: `worked-example.md` uses identity T3 for maximin, maximax, and minimax regret, yet selects D1, D3, and D4 respectively. Use the full signature to identify meaningful sensitivity assumptions.
 
 Two boundaries. First, the info-gap horizon assesses robustness *locally* (outward from one reference scenario) rather than across a fixed set, so it does not fit the "transform a fixed `f(xᵢ, S)`" mold and the taxonomy papers exclude it from global-metric comparisons. Second, McPhail's exact equations live in the Supporting Information S1, not the main text.
 

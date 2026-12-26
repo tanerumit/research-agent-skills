@@ -5,7 +5,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from .board import Item
+from .board import Item, git_environment
 
 
 @dataclass(frozen=True)
@@ -16,8 +16,8 @@ class Worktree:
     branch: str
 
 
-def discover(root: Path) -> list[Worktree]:
-    """Return linked worktrees, excluding the primary checkout.
+def discover(root: Path, *, include_primary: bool = False) -> list[Worktree]:
+    """Return linked worktrees, optionally including the primary checkout.
 
     Paths are runtime evidence only. Task notes store the portable branch ref,
     never a machine-specific worktree path.
@@ -26,7 +26,7 @@ def discover(root: Path) -> list[Worktree]:
         ["git", "worktree", "list", "--porcelain"],
         cwd=root,
         capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="surrogateescape", env=git_environment(),
     )
     if result.returncode:
         return []
@@ -44,12 +44,12 @@ def discover(root: Path) -> list[Worktree]:
             records.append(Worktree(path=path, branch=branch))
             path = None
 
-    return records[1:] if records else []
+    return records if include_primary else records[1:]
 
 
 def reconcile(root: Path, items: list[Item]) -> dict[str, list[dict]]:
     """Compare live linked worktrees with open task ``branch`` fields."""
-    live = discover(root)
+    live = discover(root, include_primary=True)
     tasks_by_branch: dict[str, list[Item]] = {}
     for item in items:
         if item.branch:
@@ -59,8 +59,10 @@ def reconcile(root: Path, items: list[Item]) -> dict[str, list[dict]]:
     tracked: list[dict] = []
     untracked: list[dict] = []
 
-    for worktree in live:
+    for index, worktree in enumerate(live):
         matches = tasks_by_branch.get(worktree.branch, [])
+        if not matches and (index == 0 or not worktree.branch):
+            continue  # Primary and detached (idle) checkouts are never orphan task lanes.
         row: dict = {
             "branch": worktree.branch,
             "worktree": worktree.path.as_posix(),

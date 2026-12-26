@@ -3,24 +3,34 @@
 Thumbs.db
 .vscode/*.code-workspace
 
-# Secrets / environment
+# Secrets / private environment -- keep sanitized examples visible
 .env
 .env.*
+!.env.example
+!.env.*.example
+.Renviron
+.Renviron.*
+!.Renviron.example
 
 # Disposable / temp -- ONE scratch dir, at the root
 .tmp/
 output/
+config/local.yml
+.ipynb_checkpoints/
+.quarto/
+{% if kind == 'analysis' %}data/processed/
+{% endif %}
 *.log
 *.tmp
 
-# Runtime projections -- regenerate from .claude/agent-manifest.yml.
-# The manifest is the tracked source and lives inside .claude/, so ignore that
-# directory's generated contents rather than the directory itself.
+{% if brain_activation %}# Runtime projections -- regenerate from .agent-system/agent-manifest.yml.
 .agents/
 .codex/
 .claude/*
-!.claude/agent-manifest.yml
-{% if project_type in ['r', 'hybrid'] %}
+.github/agents/
+.github/hooks/
+{% endif %}
+{% if has_r %}
 # R
 .Rproj.user/
 .Rhistory
@@ -28,8 +38,9 @@ output/
 .Ruserdata
 inst/doc/
 *.Rcheck/
-/docs
-{% endif %}{% if project_type in ['python', 'hybrid'] %}
+{% if kind == 'r-package' %}/docs/
+{% endif %}
+{% endif %}{% if has_python %}
 # Python
 __pycache__/
 *.pyc
@@ -38,12 +49,12 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+# Fallback for tools run outside the configured .tmp/cache/<tool>/ paths
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .venv/
-{% endif %}{% if project_type == 'hybrid' %}
+{% endif %}{% if uses_pixi %}
 # pixi
 .pixi/
-pixi.lock
 {% endif %}

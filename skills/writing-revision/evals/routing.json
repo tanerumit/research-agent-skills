@@ -1,0 +1,24 @@
+[
+  {
+    "id": "direct",
+    "query": "Review my draft memo to the utility's operations director and give feedback on structure and clarity, then revise it: \"Subject: Summer supply. As you know there have been a number of discussions about the situation with the reservoir this year and various options have been considered by the team. The levels are currently at 48% which is lower than usual. We think that restrictions might be needed at some point if things continue. We would like to discuss this at the next meeting if possible.\"",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "This paragraph from my concept note is long-winded and its main point is buried. Make it read crisply for a ministry audience without changing the substance, and explain the main changes: \"In the context of the increasing frequency of drought events that have been observed in recent decades across the region, and taking into consideration the various institutional arrangements that currently exist, it is proposed that a pilot of an early warning system could be undertaken in one basin, which would allow lessons to be learned before any wider rollout.\"",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-scientific-writing",
+    "query": "My manuscript's Results are written, but the Discussion is still bullet notes. Abstract finding: irrigation demand rises 12-25% by 2060 under all scenarios and reservoir yield falls 8-30%, so deficits appear first in the eastern districts. Bullets: deficits robust across models; timing uncertain; eastern districts most exposed; compare with earlier regional studies; limits are the fixed crop mix and one hydrological model. Write the Discussion as full paragraphs organized around the paper's main claim.",
+    "should_trigger": false,
+    "expected_skill": "scientific-writing"
+  },
+  {
+    "id": "neighbour-report-writing",
+    "query": "Our consultancy report to a municipality is drafted but has no executive summary, and the terms of reference ask for one framed around three decisions: whether to expand the treatment plant, whether to fund leak reduction, and whether to adopt drought tariffs. Findings: leak reduction is the cheapest per cubic metre saved; plant expansion is needed by 2035 only under high growth; drought tariffs cut peak demand 10% in the pilot. Write the executive summary.",
+    "should_trigger": false,
+    "expected_skill": "report-writing"
+  }
+]

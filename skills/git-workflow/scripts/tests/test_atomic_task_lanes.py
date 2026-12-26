@@ -14,7 +14,7 @@ import pytest
 SCRIPTS = Path(__file__).parents[1]
 SCRIPT = SCRIPTS / "worktree-session.py"
 sys.path.insert(0, str(SCRIPTS))
-from task_lane_registry import Registry, RegistryError  # noqa: E402
+from task_lane_registry import Registry, RegistryError, write_json_atomic  # noqa: E402
 
 
 def run(
@@ -48,6 +48,14 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         stderr=subprocess.PIPE,
         text=True,
     )
+
+
+@pytest.fixture(autouse=True)
+def isolate_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Git hooks export repository variables that must not leak into fixtures."""
+    names = subprocess.check_output(["git", "rev-parse", "--local-env-vars"], text=True)
+    for name in names.splitlines():
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture()
@@ -145,6 +153,32 @@ def commit_change(claim: dict, filename: str = "change.txt") -> None:
     (target / filename).write_text("change\n", encoding="utf-8")
     git(target, "add", filename)
     git(target, "commit", "-m", "feat: add change")
+
+
+def test_state_is_saved_once_a_concurrent_reader_lets_go(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state.json"
+    write_json_atomic(state, {"state": "old"})
+    replace = os.replace
+    refusals = iter([True, True])
+
+    def busy_at_first(source: Path, target: Path) -> None:
+        if next(refusals, False):
+            raise PermissionError(5, "Access is denied")
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", busy_at_first)
+    write_json_atomic(state, {"state": "new"})
+    assert json.loads(state.read_text(encoding="utf-8")) == {"state": "new"}
+
+    def always_busy(source: Path, target: Path) -> None:
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr(os, "replace", always_busy)
+    with pytest.raises(PermissionError):
+        write_json_atomic(state, {"state": "lost"})
+    assert [path.name for path in tmp_path.iterdir()] == ["state.json"]
 
 
 def test_atomic_mkdir_allows_only_one_claimant(tmp_path: Path) -> None:
@@ -364,6 +398,20 @@ def test_task_start_default_head_is_resolved_in_primary_not_stale_slot(repo: Pat
     assert (Path(claim["worktree"]) / "new-base.txt").is_file()
 
 
+def test_task_start_keeps_commits_made_on_an_unclaimed_detached_slot(repo: Path) -> None:
+    created = run(["session-create", "--session", "session-one", "--base", "main"], cwd=repo)
+    assert created.returncode == 0, created.stderr
+    target = Path(created.stdout.strip())
+    git(target, "commit", "--allow-empty", "-m", "feat: commit without a branch")
+    sha = git(target, "rev-parse", "HEAD").stdout.strip()
+
+    refused = run(["task-start", "--task", "two", "--", sys.executable, "-c", "pass"], cwd=repo)
+
+    assert refused.returncode == 2, refused.stdout
+    assert sha[:12] in refused.stderr
+    assert git(target, "rev-parse", "HEAD").stdout.strip() == sha
+
+
 def test_scope_overlap_is_refused_across_live_claims(repo: Path) -> None:
     first = start(repo, "first-task")
     second = start(repo, "second-task")
@@ -530,6 +578,8 @@ def test_topology_guard_blocks_branch_changes_in_task_session(repo: Path) -> Non
         claim=claim["claim_id"],
     )
     assert "may not change branches" in refused.stdout
+    # A read-only command whose name begins with a guarded verb.
+    assert topology(claim, "git merge-base --is-ancestor main HEAD").stdout == ""
 
 
 def topology(claim: dict, command: str, *, tool: str = "Bash", token: str | None = None):
@@ -625,7 +675,8 @@ def test_topology_guard_denial_names_the_remediation(repo: Path) -> None:
 
     payload = json.loads(refused.stdout)
     reason = payload["hookSpecificOutput"]["permissionDecisionReason"]
-    assert "dispatch git-integrator" in reason.lower()
+    assert "explicitly authorized independent reviewer or human integration owner" in reason
+    assert "host's routing policy" in reason
     assert "primary checkout" in reason
     assert str(repo) in reason
     assert "git -C" in reason
@@ -651,6 +702,39 @@ def test_topology_guard_allows_the_integration_claim_holder(repo: Path) -> None:
 
     assert allowed.returncode == 0, allowed.stderr
     assert allowed.stdout.strip() == ""
+
+
+@pytest.mark.parametrize("policy", ["concurrent", "none"])
+def test_primary_maintenance_banner_requires_always_policy(repo: Path, policy: str) -> None:
+    config = repo / ".git-workflow.yml"
+    config.write_text(
+        config.read_text(encoding="utf-8").replace("worktree_policy: always", f"worktree_policy: {policy}")
+        + "primary_maintenance_paths: [dev/]\n", encoding="utf-8",
+    )
+    assert "Direct maintenance" not in run(["lane-banner-hook", "--current"], cwd=repo).stdout
+
+
+def test_primary_maintenance_respects_atomic_integration(repo: Path) -> None:
+    with (repo / ".git-workflow.yml").open("a", encoding="utf-8") as stream:
+        stream.write("primary_maintenance_paths: [dev/]\n")
+    git(repo, "add", ".git-workflow.yml")
+    git(repo, "commit", "-m", "configure maintenance")
+    payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": "dev/task.md"}})
+    assert not run(["guard-hook"], cwd=repo, input_text=payload).stdout
+    assert "Direct maintenance under dev/" in run(["lane-banner-hook", "--current"], cwd=repo).stdout
+    registry = Registry(repo / ".git/agent-slots/v1")
+    registry.ensure()
+    registry.set_hold("maintenance-test", target_sha=git(repo, "rev-parse", "HEAD").stdout.strip(), reason="test hold")
+    assert "deny" in run(["guard-hook"], cwd=repo, input_text=payload).stdout
+    assert "Direct maintenance" not in run(["lane-banner-hook", "--current"], cwd=repo).stdout
+    registry.integration_hold.unlink()
+    claim = start(repo, "maintenance-integration")
+    assert scope(claim, "README.md").returncode == 0
+    commit_change(claim)
+    assert ready(claim).returncode == 0
+    assert run(["integration-start", "--claim", claim["claim_id"], "--target", "main"], cwd=repo).returncode == 0
+    assert "deny" in run(["guard-hook"], cwd=repo, input_text=payload).stdout
+    assert "Direct maintenance" not in run(["lane-banner-hook", "--current"], cwd=repo).stdout
 
 
 def test_topology_guard_denies_a_foreign_token_holder(repo: Path) -> None:
@@ -734,6 +818,35 @@ def test_successful_integration_cleans_branch_and_returns_slot_to_empty(repo: Pa
     status = json.loads(run(["task-status"], cwd=repo).stdout)
     assert status["slots"] == []
     assert status["integration_claim"] is None
+
+
+def test_release_after_a_refused_cleanup_frees_only_its_own_integration_lock(repo: Path) -> None:
+    set_integration_mode(repo, "self")
+    claims = [start(repo, task) for task in ("first", "second")]
+    for claim in claims:
+        filename = f"{claim['task']}.txt"
+        assert scope(claim, filename).returncode == 0
+        commit_change(claim, filename)
+        assert ready(claim).returncode == 0
+    leftover = Path(claims[0]["worktree"]) / "leftover.log"
+    leftover.write_text("log\n", encoding="utf-8")
+    refused = run(["task-land", "first"], cwd=repo)
+    assert refused.returncode == 2 and "cleanup refused" in refused.stderr
+    leftover.rename(repo.parent / "leftover.log")
+
+    release = ["--action", "release", "--reason", "cleaned", "--target", "main"]
+    # The second lane is already merged, so it can be released while the first holds the lock.
+    git(repo, "merge", "--no-ff", "--no-edit", claims[1]["branch"])
+    other = run(["task-recover", "second", *release], cwd=repo)
+    assert other.returncode == 0, other.stderr
+    status = json.loads(run(["task-status"], cwd=repo).stdout)
+    assert status["integration_claim"]["claim_id"] == claims[0]["claim_id"]
+
+    recovered = run(["task-recover", "first", *release], cwd=repo)
+    assert recovered.returncode == 0, recovered.stderr
+    status = json.loads(run(["task-status"], cwd=repo).stdout)
+    assert status["integration_claim"] is None
+    assert status["slots"] == []
 
 
 def test_post_merge_hold_blocks_further_allocation_until_explicit_recovery(repo: Path) -> None:
@@ -1403,10 +1516,19 @@ def test_task_resume_accepts_a_separator_stripped_by_powershell(
     assert marker.read_text(encoding="utf-8") == "ran"
 
 
-def test_task_land_integrates_merges_and_cleans_in_one_step(repo: Path) -> None:
+@pytest.mark.parametrize("stale_upstream", [False, True])
+def test_task_land_integrates_merges_and_cleans_in_one_step(
+    repo: Path, stale_upstream: bool
+) -> None:
     """Finishing is one command: start, merge --no-ff, complete."""
     set_integration_mode(repo, "self")
     claim = start(repo, "land-task")
+    backup_ref = f"refs/remotes/backup/{claim['branch']}"
+    original = git(repo, "rev-parse", "main").stdout.strip()
+    if stale_upstream:
+        git(repo, "remote", "add", "backup", str(repo))
+        git(repo, "update-ref", backup_ref, original)
+        git(repo, "branch", f"--set-upstream-to=backup/{claim['branch']}", claim["branch"])
     assert scope(claim, "change.txt").returncode == 0
     commit_change(claim)
     assert ready(claim).returncode == 0
@@ -1416,6 +1538,8 @@ def test_task_land_integrates_merges_and_cleans_in_one_step(repo: Path) -> None:
     assert landed.returncode == 0, landed.stderr
     assert json.loads(landed.stdout)["status"] == "EMPTY"
     assert (repo / "change.txt").is_file()
+    if stale_upstream:
+        assert git(repo, "rev-parse", backup_ref).stdout.strip() == original
     assert git(repo, "branch", "--list", claim["branch"]).stdout.strip() == ""
     assert git(Path(claim["worktree"]), "branch", "--show-current").stdout.strip() == ""
     status = json.loads(run(["task-status"], cwd=repo).stdout)
@@ -1424,7 +1548,9 @@ def test_task_land_integrates_merges_and_cleans_in_one_step(repo: Path) -> None:
     assert status["integration_hold"] is None
 
 
-def test_task_land_runs_its_verify_command_after_the_merge(repo: Path, tmp_path: Path) -> None:
+def test_task_land_runs_its_verify_command_on_candidate_before_merge(
+    repo: Path, tmp_path: Path
+) -> None:
     set_integration_mode(repo, "self")
     claim = start(repo, "verified-land")
     assert scope(claim, "change.txt").returncode == 0
@@ -1440,8 +1566,6 @@ def test_task_land_runs_its_verify_command_after_the_merge(repo: Path, tmp_path:
     landed = run(["task-land", "verified-land", "--verify", check], cwd=repo)
 
     assert landed.returncode == 0, landed.stderr
-    # The check ran in the primary AFTER the merge: it could only read
-    # change.txt because the merge had already landed it there.
     assert marker.read_text(encoding="utf-8") == "change\n"
 
 
@@ -1517,8 +1641,13 @@ def test_task_land_returns_a_merge_refusal_to_ready(repo: Path) -> None:
     assert (repo / "README.md").read_text(encoding="utf-8") == "# Uncommitted primary work\n"
 
 
-def test_task_land_verify_failure_holds_without_reverting_the_merge(repo: Path) -> None:
-    """A post-merge failure is heavyweight but must stay recoverable."""
+@pytest.mark.parametrize("verify, reason", [
+    (f"{sys.executable} -c \"raise SystemExit(3)\"", "no merge was attempted"),
+    ("echo first check\nexit 1", "--verify must be one line"),
+])
+def test_task_land_verify_failure_leaves_candidate_unmerged(
+    repo: Path, verify: str, reason: str
+) -> None:
     set_integration_mode(repo, "self")
     claim = start(repo, "failing-verify-land")
     assert scope(claim, "change.txt").returncode == 0
@@ -1526,22 +1655,16 @@ def test_task_land_verify_failure_holds_without_reverting_the_merge(repo: Path) 
     assert ready(claim).returncode == 0
 
     landed = run(
-        ["task-land", "failing-verify-land", "--verify", f"{sys.executable} -c \"raise SystemExit(3)\""],
+        ["task-land", "failing-verify-land", "--verify", verify],
         cwd=repo,
     )
 
     assert landed.returncode != 0
-    assert "INTEGRATION_HOLD" in landed.stderr
-    assert (repo / "change.txt").is_file(), "the merge must not be reverted"
+    assert reason in landed.stderr
+    assert not (repo / "change.txt").exists()
     status = json.loads(run(["task-status"], cwd=repo).stdout)
-    assert status["slots"][0]["state"] == "QUARANTINED"
-    assert status["integration_hold"] is not None
-
-    recovered = run(
-        ["integration-recover", "--acknowledge", "repaired the target"], cwd=repo
-    )
-    assert recovered.returncode == 0, recovered.stderr
-    assert json.loads(run(["task-status"], cwd=repo).stdout)["integration_hold"] is None
+    assert status["slots"][0]["state"] == "READY"
+    assert status["integration_hold"] is None
 
 
 def test_task_land_refuses_a_flagged_lane(repo: Path) -> None:
@@ -1562,8 +1685,8 @@ def test_task_land_refuses_a_flagged_lane(repo: Path) -> None:
 def test_task_land_refuses_an_unflagged_lane_under_hybrid(repo: Path) -> None:
     """Pins the gate reading: `self` AND unflagged, not `self` OR unflagged.
 
-    session-slots.md says hybrid still routes admission through
-    git-integrator, so an unflagged hybrid lane must not self-land.
+    session-slots.md says hybrid still requires independent admission,
+    so an unflagged hybrid lane must not self-land.
     """
     claim = start(repo, "hybrid-land")
     assert scope(claim, "change.txt").returncode == 0

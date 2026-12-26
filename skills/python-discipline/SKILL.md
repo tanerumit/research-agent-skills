@@ -6,8 +6,8 @@ description: >
   Trigger when fixing pytest, ruff, mypy, imports, APIs, errors, types,
   performance, or numerical behavior.
   Invoke when a Python diff needs correctness and simplicity review.
-theme: python
-version: v0.5.0
+theme: software
+version: v0.10.0
 ---
 
 # Python Discipline
@@ -18,26 +18,12 @@ Cross-project Python coding discipline for implementation, review, tests, docs, 
 
 ## Non-Goals
 
-- Use `project-system` for repository layout, package scaffolding, or where-file-belongs decisions.
+- Use `project-system` for repository layout, scaffolding, and substantial dependent implementation or resume.
 - Use `python-geospatial` for CRS, raster/vector, NetCDF/Zarr, and gridded climate data rules.
-- Use `testing-policy` for the check budget — whether a test is warranted at all, how many, and how far down the validation ladder to run. This skill defines what the ladder *is* and what a good test asserts; it never decides how much.
-- Use a documentation skill when the primary deliverable is prose or reference documentation rather than Python behavior.
-- Use a role when the task is delegation through a specialized agent rather than direct Python guidance; the role/skill boundary is whether the work needs an agent persona or a coding rulebook.
+- Use `testing-policy` for the check budget — whether a test is warranted at all, how many, and which of the available checks to run. This skill describes those checks and what a good test asserts; it never decides how much.
+- Use `software-documentation` when the primary deliverable is prose or reference documentation rather than Python behavior.
 
-Operational skill for all Python code work in Ümit's portfolio. Sibling to `r-discipline`. Repo-specific rules in `AGENTS.md` or `CLAUDE.md` always apply on top.
-
-Stay locally consistent with the touched file. If a file follows a different convention throughout, follow the file — never reformat untouched code as a side effect of another change.
-
-## When to use
-
-- Implement, refactor, or debug Python functions, modules, or scripts.
-- Fix failing `pytest` tests or write new tests for changed behavior.
-- Improve performance through vectorization, streaming, or algorithmic simplification.
-- Update docstrings or type hints.
-- Resolve `ruff` / `mypy` issues, packaging warnings, or import-graph problems.
-- Review a Python diff for correctness, contract drift, or unnecessary complexity.
-
-## Operating mode
+## Design stance
 
 Default to **prototype-first** unless the user explicitly requests an **API-focused** approach.
 
@@ -76,45 +62,23 @@ These hold whether or not `references/hazards.md` is loaded; it carries the reas
 
 ## Required workflow
 
+Apply write steps only within the assigned mode: review inspects and reports; test-only work changes tests and permitted fixtures, not production code. Formatting and generated-artifact updates respect the same boundary. Take the mode from what the request authorizes: a question, a concern, or a request to look at code is review, and a request to change, fix, or add is implementation. When it is unclear whether edits are wanted, review and ask before editing.
+
 1. **Read first.** Open the narrowest relevant set of files: implementation, tests, `pyproject.toml`, `__init__.py` if module-boundary changes are likely.
-2. **Determine the mode.** Decide whether the task is prototype-first or explicitly API-focused.
-3. **Load what the change touches.** `references/style-and-docs.md` before writing or restyling code; `references/hazards.md` before touching data handling, numerics, or exception paths; `references/python-validation.md` when a test is on the budget.
+2. **Determine the design stance.** Decide whether the task is prototype-first or explicitly API-focused.
+3. **Load what the change touches.** `references/style-and-docs.md` before writing or restyling code; `references/hazards.md` before touching data handling, numerics, exception paths, or a hook script; `references/python-validation.md` when a test is on the budget.
 4. **Inspect before rewriting.** Identify which parts contain substantive logic and which are wrappers, restructuring layers, validation plumbing, or dead weight.
 5. **Smallest safe fix.** Prefer the narrowest change that solves the problem. Avoid broad rewrites unless requested.
 6. **Simplify first.** Before adding a new layer, ask: can something be deleted? can nested inputs be flattened? can thin wrappers be merged or removed? can direct parameter passing replace a config object?
-7. **Stay locally consistent.**
+7. **Stay locally consistent.** If a file follows a different convention throughout, follow the file; never reformat untouched code as a side effect of another change.
 8. **Update co-artifacts.** If behavior or assumptions change, update tests. If a public signature changes, update docstrings and any sample code in docs.
 9. **Validate before concluding.** Do not mark the task done until validation passes or was explicitly skipped with reason.
 
 ## Verification
 
-Run the steps `testing-policy`'s resolved scope authorizes, and report results. At `rapid` — the default — run them against the **touched files only**, and count the whole invocation as that scope's one check command. At `release`, run them repository-wide. This ladder defines *what* to run; it does not decide *how far*.
+Select relevant checks with `testing-policy` and repository requirements, including affected consumers outside touched files: compile or import each touched module, run matching `pytest` files, and run the project's configured type check and lint. `references/python-validation.md` § Available Checks gives the commands. These are available techniques, not a mandatory sequence; reuse valid results and report the checks performed and material limitations.
 
-1. **Parse / import check** — every touched module:
-
-   ```bash
-   python -m py_compile <touched_file>.py
-   ```
-
-2. **Unit tests** — if a matching test file exists:
-
-   ```bash
-   pytest <test_path> -x -q
-   ```
-
-3. **Type check** — if the project uses `mypy` or `pyright`:
-
-   ```bash
-   mypy <touched_file>.py
-   ```
-
-4. **Lint** — if the project uses `ruff`:
-
-   ```bash
-   ruff check <touched_file>.py
-   ```
-
-If a validation step fails, fix it before concluding, unless the user explicitly asked for analysis only.
+If validation fails, diagnose the failure and repair only within the assigned write scope. Otherwise, report the defect, supporting evidence, and next owner. A valid test exposing a production defect is useful evidence, not a passing check or authority to repair production code.
 
 Always state skipped validation and residual risk in the final response.
 
@@ -122,7 +86,7 @@ Always state skipped validation and residual risk in the final response.
 
 - Summarize touched Python behavior, validation commands, failures fixed, skipped checks, and remaining risk.
 - Flag public API changes, changed outputs, warnings, errors, or numerical behavior explicitly.
-- Hand off unresolved design or quality questions to code review rather than hiding them in implementation notes.
+- Report unresolved design or quality questions to the commissioning agent or user in the final report rather than hiding them in implementation notes.
 
 ---
 
@@ -138,9 +102,9 @@ When reviewing or refactoring, evaluate against:
 - API complexity relative to current task needs
 - maintainability for the current project stage
 
-Flag: accidental complexity · dead layers · weak naming · mismatched abstractions · fragile argument plumbing · `**kwargs` blackholes · unverified assumptions · over-decorated functions · premature `ABCMeta` / `Protocol` use.
+For message tables and for scripts over an enumerated set of files, symbols, or tokens, apply the two review checks in `references/python-validation.md` § Review checks.
 
-For a table that maps conditions to user-facing messages, check that its test is parametrized over the table rather than over hand-picked rows — an unreachable row is invisible to every gate, because the coarse check that shadows it is itself correct (`references/python-validation.md` § Testing guidance).
+Flag: accidental complexity · dead layers · weak naming · mismatched abstractions · fragile argument plumbing · `**kwargs` blackholes · unverified assumptions · over-decorated functions · premature `ABCMeta` / `Protocol` use.
 
 For refactor proposals, default to the simplest correct design — not the most "pythonic" or most decorated.
 
@@ -148,8 +112,8 @@ For refactor proposals, default to the simplest correct design — not the most 
 
 ## References
 
-- `references/style-and-docs.md` — naming, formatting, signatures, imports, docstrings, comments. Read while writing or reviewing code shape.
-- `references/hazards.md` — patterns that fail silently, dependency rules, data integrity, numerical safety, error handling, agent runtime hooks, performance. Read before writing anything with data, numerics, exception handling, or a hook script.
-- `references/python-validation.md` — the validation command map, what a good test asserts once `testing-policy` has authorized one, and automated-enforcement defaults.
+- Writing, restyling or reviewing code shape: `references/style-and-docs.md`
+- Writing anything with data, numerics, dependencies, exception handling, performance limits, or a hook script: `references/hazards.md`
+- Diagnosing a failure, choosing a validation command, writing an authorized test, or reviewing message tables and enumerated sets: `references/python-validation.md`
 
-For cross-project conventions (project layout, packaging, environment management), consult the `project-system` skill's references.
+For project layout and packaging conventions, consult the `project-system` skill's references; for environment management, use `pixi-env` (pixi-managed repositories) and `scientific-workflows`.

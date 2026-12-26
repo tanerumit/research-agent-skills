@@ -1,0 +1,30 @@
+[
+  {
+    "id": "direct",
+    "query": "I need one figure for a paper comparing projected changes in annual low flow across 12 catchments under three emission scenarios, each with a 20-member climate model ensemble. Design it: the chart form, panel layout and ordering, axes and scales, a colour scheme for the scenarios, and how to show ensemble spread and uncertainty without overplotting. Describe the final design and justify each choice.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "Our draft report has a graphic with seven overlapping lines, one per drought adaptation option, showing water-supply reliability as rainfall declines. Reviewers say they cannot tell which option performs best in the drier futures, and the board that reads it is not technical. Critique the graphic and propose a clearer way to show how each option's reliability changes across a range of drier and wetter futures, so the board can compare the options at a glance.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-python-plotting",
+    "query": "The design of my figure is settled: six panels of observed versus simulated daily discharge, one per gauge, in a 3x2 grid with one shared legend, a common date axis and panel letters. Write the Python code that produces it at 180 mm wide for a journal, with nothing clipped at the edges, and saves it as a vector file.",
+    "should_trigger": false,
+    "expected_skill": "python-plotting"
+  },
+  {
+    "id": "neighbour-ggplot2",
+    "query": "I have decided on small multiples of flow duration curves on a log discharge axis, one panel per catchment, with the historical and future curves in two contrasting colours. Write the R code that builds this figure from a long data frame with columns catchment, period, exceedance and discharge, with a shared legend at the bottom, sized and saved for a two-column journal layout.",
+    "should_trigger": false,
+    "expected_skill": "ggplot2"
+  },
+  {
+    "id": "neighbour-dataviz",
+    "query": "I am adding a row of stat tiles and a small monthly sign-ups bar chart to our product's admin page in React. Give me consistent colours that work in light and dark mode, tile spacing, and hover tooltip styling so they look like one system.",
+    "should_trigger": false,
+    "expected_skill": "dataviz"
+  }
+]

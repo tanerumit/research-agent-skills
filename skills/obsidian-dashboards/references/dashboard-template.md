@@ -12,9 +12,9 @@ cssclasses:
 > One-line statement of what this dashboard surfaces.
 >
 > **Jump to:** [Items](#Items) · [Wiring](#Items%20%E2%86%94%20Other%20wiring) · [Problems](#Problems)
-> **Other dashboards:** [[wiki/index|← Index]] · [[other-dashboard|Other]]
+> **Other dashboards:** [[11-wiki/index|← Index]] · [[other-dashboard|Other]]
 >
-> 🟢 owned · 🔶 external · ⚠ name mismatch · 🟠 orphan · 📝 thin description
+> 🔴 missing target or required field · 📝 short description
 
 ```dataviewjs
 // Optional snapshot. Render as stat cards, not a table. Skip if the page
@@ -24,7 +24,6 @@ const items = dv.pages('"items"');
 
 const stats = [
   { value: items.length, label: "Items" },
-  { value: 0,            label: "Problems", warn: false },
 ];
 
 const wrap = dv.container.createDiv({ cls: "dashboard-stats" });
@@ -45,47 +44,63 @@ for (const p of items) counts.set(p.theme || "—", (counts.get(p.theme || "—"
 const total = [...counts.values()].reduce((a, b) => a + b, 0);
 const sorted = [...counts.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
 
-window.__dashboardFilters = window.__dashboardFilters || {};
-const initial = window.__dashboardFilters.theme || "";
-
+const channel = "theme";
+const eventName = `dashboard-filter:${channel}`;
+const filters = (window.__dashboardFilters ||= {});
 const strip = dv.container.createDiv({ cls: "dashboard-shared-filter" });
-strip.createEl("button", {
-  cls: "dashboard-chip-filter" + (initial === "" ? " is-active" : ""),
-  text: `All themes · ${total}`,
-  attr: { type: "button", "data-chip-value": "" },
-});
-for (const [label, c] of sorted) {
+
+function addChip(label, value) {
   strip.createEl("button", {
-    cls: "dashboard-chip-filter" + (initial === label ? " is-active" : ""),
-    text: `${label} · ${c}`,
-    attr: { type: "button", "data-chip-value": label },
+    cls: "dashboard-chip-filter",
+    text: label,
+    attr: { type: "button", "data-chip-value": value },
   });
 }
-strip.addEventListener("click", (e) => {
-  const btn = e.target.closest("button.dashboard-chip-filter");
-  if (!btn) return;
-  const v = btn.getAttribute("data-chip-value") || "";
-  window.__dashboardFilters.theme = v;
-  strip.querySelectorAll("button.dashboard-chip-filter").forEach(b => {
-    b.classList.toggle("is-active", (b.getAttribute("data-chip-value") || "") === v);
+addChip(`All themes · ${total}`, "");
+for (const [label, count] of sorted) addChip(`${label} · ${count}`, label);
+
+function showSelection(value) {
+  strip.querySelectorAll("button.dashboard-chip-filter").forEach(button => {
+    const active = button.getAttribute("data-chip-value") === value;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
   });
-  document.dispatchEvent(new CustomEvent("dashboard-filter:theme", { detail: { value: v } }));
+}
+showSelection(filters[channel] || "");
+
+// Follow the filter until a redraw replaces this block or the note closes.
+const life = new AbortController();
+document.addEventListener(eventName, event => {
+  if (strip.parentElement) showSelection(String(event.detail?.value ?? ""));
+  else life.abort("replaced");
+}, { signal: life.signal });
+dv.component.register(life.abort.bind(life));
+
+strip.addEventListener("click", event => {
+  const button = event.target.closest("button.dashboard-chip-filter");
+  if (!button || !strip.contains(button)) return;
+  const value = button.getAttribute("data-chip-value") || "";
+  filters[channel] = value;
+  document.dispatchEvent(new CustomEvent(eventName, { detail: { value } }));
 });
 ```
 
 ## Items
 
 ```dataviewjs
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[c]);
 const link = (path, label) =>
-  `<a data-href="${path}" href="${path}" class="internal-link">${label}</a>`;
+  `<a data-href="${esc(path)}" href="${esc(path)}" class="internal-link">${esc(label)}</a>`;
 
 const rows = dv.pages('"items"')
   .array()
   .sort((a, b) => a.file.name.localeCompare(b.file.name))
   .map(p => [
     link(p.file.path, p.file.name),
-    p.theme || "—",
-    p.description || "",
+    esc(p.theme || "—"),
+    esc(p.description || ""),
   ]);
 
 await dv.view("<your-dashboards-folder>/_views/sortable", {
@@ -103,22 +118,30 @@ await dv.view("<your-dashboards-folder>/_views/sortable", {
 // Per-item view: each row is an item with related "others" rendered as
 // inline chips. Conditions other than `always` show in muted italics;
 // `always` is implicit.
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[c]);
 const link = (path, label) =>
-  `<a data-href="${path}" href="${path}" class="internal-link">${label}</a>`;
+  `<a data-href="${esc(path)}" href="${esc(path)}" class="internal-link">${esc(label)}</a>`;
 
-function chip(otherName, isMissing, cond) {
-  const icon = isMissing ? "🔴" : "🟢";
+const availableTargets = new Set(dv.pages('"others"').array().map(page => page.file.path));
+const targetPath = name => "others/" + name + "/index.md";
+
+function chip(otherName, cond) {
+  const path = targetPath(otherName);
+  const isMissing = !availableTargets.has(path);
+  const icon = isMissing ? "🔴 " : "";
   const body = isMissing
-    ? `<code>${otherName}</code>`
-    : link("others/" + otherName + "/index.md", otherName);
-  const condHtml = !cond || cond === "always" ? "" : ` <span class="dashboard-chip-cond">${cond}</span>`;
+    ? `<code>${esc(otherName)}</code>`
+    : link(path, otherName);
+  const condHtml = !cond || cond === "always" ? "" : ` <span class="dashboard-chip-cond">${esc(cond)}</span>`;
   const cls = "dashboard-chip" + (isMissing ? " dashboard-chip--missing" : "");
-  return `<span class="${cls}">${icon} ${body}${condHtml}</span>`;
+  return `<span class="${cls}">${icon}${body}${condHtml}</span>`;
 }
 
 const items = dv.pages('"items"').array().sort((a, b) => a.file.name.localeCompare(b.file.name));
 const rowsWithTheme = items.map(it => {
-  const related = (it.related || []).map(r => chip(r.name, false, r.cond));
+  const related = (it.related || []).map(r => chip(r.name, r.cond));
   // Wrap the chip list when crowded so cells don't force the column wide.
   const cell = related.length === 0
     ? '<em class="dashboard-chip-cond">none declared</em>'
@@ -142,15 +165,27 @@ await dv.view("<your-dashboards-folder>/_views/sortable", {
 // warning | info. Issue text stays short; push elaboration to the
 // Reading guide below.
 const SEV_RANK = { critical: 0, warning: 1, info: 2 };
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[c]);
 const link = (path, label) =>
-  `<a data-href="${path}" href="${path}" class="internal-link">${label}</a>`;
+  `<a data-href="${esc(path)}" href="${esc(path)}" class="internal-link">${esc(label)}</a>`;
 
 const items = dv.pages('"items"').array();
+const availableTargets = new Set(dv.pages('"others"').array().map(page => page.file.path));
+const targetPath = name => "others/" + name + "/index.md";
 const rows = [];
 
 for (const it of items) {
   const itemHtml = link(it.file.path, it.file.name);
   const theme = it.theme || "—";
+
+  for (const { name } of (it.related || [])) {
+    if (!availableTargets.has(targetPath(name))) {
+      rows.push({ sev: "critical", theme, item: itemHtml, issue: "🔴 missing target",
+                  detail: "<code>" + esc(name) + "</code>" });
+    }
+  }
 
   // Critical example — adapt to your domain.
   if (it.someRequiredField == null) {
@@ -210,14 +245,14 @@ function applyFilter(want) {
 }
 applyFilter(window.__dashboardFilters && window.__dashboardFilters.theme);
 
-const handler = (ev) => {
-  if (!wrap.isConnected) {
-    document.removeEventListener("dashboard-filter:theme", handler);
-    return;
-  }
-  applyFilter(ev.detail && ev.detail.value);
-};
-document.addEventListener("dashboard-filter:theme", handler);
+const eventName = "dashboard-filter:theme";
+// Follow the filter until a redraw replaces this block or the note closes.
+const life = new AbortController();
+document.addEventListener(eventName, event => {
+  if (wrap.parentElement) applyFilter(event.detail?.value);
+  else life.abort("replaced");
+}, { signal: life.signal });
+dv.component.register(life.abort.bind(life));
 ```
 
 > [!note]- Reading guide (click to expand)

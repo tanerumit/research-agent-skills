@@ -1,15 +1,12 @@
 # Roles and Skills — design guide
 
-Source of truth for deciding whether a new capability belongs as a **role** or
-a **skill**. Re-read before creating or refactoring role or skill artifacts;
-resolve their locations from the active runtime or repository profile.
+Methodology and examples extending the parent skill's operational decision test. Load relevant sections for an unresolved boundary or subclass question; routine edits need no full-guide read. Resolve artifact locations from the active runtime or repository profile.
 
 ---
 
 ## 1. The core distinction
 
-A **role** has workshop and produces a deliverable. It is invoked to do work.
-A **skill** is reference material consulted while doing work. It is loaded inside a role.
+A **role** has workshop and produces a deliverable. It is invoked to do work. A **skill** is reference material consulted while doing work. It is loaded inside a role.
 
 Put crudely: *a role is who is doing the job; a skill is what they read on the way there.*
 
@@ -24,18 +21,18 @@ Two operational consequences flow from this:
 
 ## 2. Role subclasses
 
-Within the role layer, three subclasses exist and have meaningfully different shapes. Declare which one a role belongs to; don't mix them.
+Declare one primary responsibility. A role may implement, review, test, or coordinate within its bounded assignment; those activities do not alone require separate roles. Preserve independent evaluation when the assignment requires it.
 
 ### Execution roles
-Produce the primary artifact directly — code, documents, analyses, figures, designs. The majority of roles. Pipeline input is typically `original` or `all`. Verification often executable (tests pass, doc renders, code runs). Examples: `r-developer`, `academic-writer`, `geospatial-data-analyst`, `policy-brief-writer`.
+Produce the primary artifact directly — code, documents, analyses, figures, designs. The majority of roles. Pipeline input is typically `original` or `all`. Verification often executable (tests pass, doc renders, code runs). Examples: `r-developer`, `academic-writer`, `geospatial-analyst`, `technical-writer`.
 
 ### Orchestration roles
-Decompose a task, sequence work across other roles, integrate their outputs, and verify the combined result. They may produce no primary artifact of their own — their output is a decision, a plan, or a coordinated deliverable. Pipeline typically consumes `all`; `handoff` is load-bearing. Verification is about whether the orchestrated chain met its combined contract. Examples (hypothetical, none yet in the portfolio): `release-manager` (coordinates `r-developer` → `r-tester` → `git-steward`), `review-coordinator` (runs `critical-thinker` + `academic-reviewer` and integrates findings), `pipeline-planner`.
+Decompose work, sequence roles, integrate their outputs, and verify the combined result. The deliverable may be a decision, plan, or coordinated artifact. Pipeline typically consumes `all`; handoff contracts matter. For example, `agent-architect` owns portfolio decisions and capability specifications.
 
 ### Evaluation roles
-Assess outputs against criteria and produce a judgment, critique, or verdict — not the primary artifact. Consume `previous` by default. Verification is traceability: every finding must connect to a specific claim, line, or inference in the input. Examples: `r-reviewer`, `academic-reviewer`, `critical-thinker`, `model-validator`.
+Assess outputs against criteria and produce a judgment, critique, or verdict. Consume `previous` by default. Verification traces every finding to a specific claim, line, or inference in the input. Examples: `artifact-auditor`, `academic-reviewer`, `critical-thinker`, and `model-validator`.
 
-**Design implications.** Execution roles lean on their Rules and Workflow. Orchestration roles lean on handoff chains and combined-output verification. Evaluation roles lean on traceability from finding to input. A role muddled across subclasses — an "auditor that also rewrites," an "executor that also coordinates" — usually needs to be split.
+**Design implications.** Match verification to the deliverable: execution checks the artifact, orchestration checks the combined result, and evaluation traces findings to inputs. Separate an independent auditor from authority to rewrite its subject. Prefer a mode for related work that needs no separate authority, as with `python-engineer` and `r-developer` implementation/review/test modes.
 
 ---
 
@@ -57,7 +54,7 @@ If yes, it is a **skill**. Cross-cutting expertise belongs in skills so that eve
 
 If it defines the work (decides what the deliverable is, who the audience is, what counts as done), it is a **role**. If it supports other work, it is a **skill**.
 
-*Example.* Git operations *are* the work when you're managing a repository's state — there is no other deliverable underneath. Role. The reference body of conventions (`git-workflow`) is also loaded by `git-steward`, so the skill form coexists usefully.
+*Example.* Designing a presentation *is* the work: it decides the deck, its audience and what counts as done. Role (`presentation-designer`). Producing the `.pptx` file supports that work, so the format knowledge is a skill (`pptx`).
 
 ### Tiebreakers
 
@@ -76,7 +73,7 @@ If it defines the work (decides what the deliverable is, who the audience is, wh
 | **Produces** | A deliverable (code, review, document, analysis, decision) | No direct output — it influences the role's work |
 | **Composes with** | Other roles via `handoff` | Other skills loaded simultaneously |
 | **Typical size** | 40–80 lines of YAML + prose | Highly variable; can include scripts, templates, references under progressive disclosure |
-| **Naming** | Actor or deliverable-oriented (`r-developer`, `policy-brief-writer`) | Tool, technique, or domain-knowledge-oriented (`r-discipline`, `quarto`, `hydro-indicators`) |
+| **Naming** | Actor or deliverable-oriented (`r-developer`, `technical-writer`) | Tool, technique, or domain-knowledge-oriented (`r-discipline`, `quarto`, `hydro-indicators`) |
 
 A useful mental model: the **pipeline** manipulates roles; **roles** manipulate skills; skills carry the domain truth.
 
@@ -89,37 +86,7 @@ Templates live in dedicated skill reference files. Load whichever applies when a
 
 ## 5. Worked examples
 
-### Quarto → skill, not a role
-
-Quarto is a publishing framework spanning many deliverable types. The expertise (frontmatter, chunk options, cross-references, citations, callouts, extensions, migration from Rmd) is consumed by `academic-writer`, `technical-writer`, `dataviz-designer`, and others. Multiplicity test fires clearly. The `quarto` skill holds the knowledge; content-appropriate roles load it.
-
-*The former `quarto-guru` role was retired for this reason.*
-
-### PowerPoint → skill; presentation design → role
-
-PowerPoint is a file format. The work is "design a presentation" — narrative arc, slide discipline, audience fit. That work exists whether the output is `.pptx`, RevealJS, or `.qmd` slides. So the **role** is `presentation-designer` (tool-agnostic, deliverable-defined) and the **skill** is `pptx` (format-specific file production), loaded when that format is the chosen deliverable.
-
-### Git → role and skill
-
-Git work *is* the work domain when managing repository state — there is no other deliverable underneath. That earns a role (`git-steward`). The operational conventions (branch policy, commit patterns, changelog rules) are a large body of reference-and-policy, so they also belong in a skill (`git-workflow`) that the role loads. Both layers are legitimate because the role's job is coordinated repo state management and the skill's job is codified conventions.
-
-### R → role and skills
-
-A programming language shapes implementation/review/test work distinctively, so it earns roles (`r-developer`, `r-reviewer`, `r-tester`) when those workloads justify separate routing. The language-specific expertise (style, idioms, change discipline, NAMESPACE, S3 — the "how to write R" knowledge) consolidates into `r-discipline`. Narrower extensions split off only when a role needs them selectively: `rlang-patterns` (tidy evaluation), `r-oop` (S3/S4/S7/vctrs class design), `r-vignettes` (package vignette conventions), `tdd-workflow` (cross-language test discipline).
-
-### Model validation + uncertainty quantification → one role, not two
-
-Model validation and UQ overlap heavily: both choose skill metrics, design calibration/validation splits, name failure regimes, and report defensible bounds. Initial portfolio had `model-validator` and `uncertainty-analyst` as separate roles with near-identical skill stacks; the duplication added no specialization, so the two merged into `model-validator`. Validation is the work; uncertainty quantification is part of how the work earns its conclusions. The combined role loads supporting skills (`hydro-model-validation`, `time-series`, `python-plotting`) that carry the domain-specific techniques.
-
-### Release management → orchestration role (hypothetical)
-
-If you later add a role that coordinates `r-developer` → `r-tester` → `git-steward` to cut a release, that role should declare `subclass: orchestration`. It produces no artifact itself — its output is a successfully-coordinated chain. Verification is about whether all upstream deliverables met their combined contract (tests green, CHANGELOG updated, version tagged, branch merged cleanly). Handoff is load-bearing; Rules are thin because the child roles carry the work.
-
-### Tool-defined workflow → role (not a skill) despite tool name
-
-A hypothetical `terraform-operator` is named for a tool but would earn role status: Terraform's `plan`/`apply` cycle defines the workflow, verification, and done condition. The tool has a notion of correct output (`plan` shows no drift; `apply` succeeds idempotently). Tiebreaker in §3 covers this case.
-
----
+Load `worked-examples.md` when a boundary call resembles a settled case: Quarto, PowerPoint, Git, R, model validation, release management, or a tool-defined workflow.
 
 ## 6. Anti-patterns
 
@@ -133,7 +100,7 @@ A hypothetical `terraform-operator` is named for a tool but would earn role stat
 
 **Missing Verification section.** A role that says what it returns without stating how it knows the return is correct is undershipped. Add the section before promoting the role.
 
-**Role subclass drift.** An evaluation role that also rewrites; an execution role that also coordinates other roles; an orchestration role that also produces the primary artifact. Usually a sign the role should be split.
+**Conflicting authority.** An independent evaluator that also rewrites its subject cannot provide the promised independence. Separate that authority; do not infer the same conflict from an executor checking its work or coordinating a bounded subtask. Split only when distinct deliverables or independence justify it.
 
 **Skill with pipeline or handoff fields.** Indicates the author intended a role. Either rewrite as a role, or strip the pipeline concerns and reshape as reference material.
 
@@ -143,67 +110,17 @@ A hypothetical `terraform-operator` is named for a tool but would earn role stat
 
 **Body-description drift.** The role's Scope and Rules describe a richer job than the description claims, or vice versa. Router behavior follows description; anything the body promises beyond description is invisible to routing.
 
+**Persona padding.** Sentences about the role's identity, mission or communication style. Delete the sentence and ask whether the deliverable would change; if not, it only costs reading time.
+
+**Binding that cannot fire in time.** A `when …` condition that no real task of the role meets, or one that is met only after the decision the skill governs. The opposite fault is an unconditional binding for situational expertise, which charges every dispatch its reading cost. Trace one task and note when each bound skill would load.
+
+**Orphan handoff.** A handoff names a receiver whose stated input does not include what this role returns, or unfinished work leaves the role with no named owner. Read the receiver's scope and `pipeline.input` before keeping the handoff.
+
 ---
 
 ## 7. Lifecycle
 
-The guide governs cleanup as well as creation. Check these triggers before editing or creating.
-
-### When to retire a role
-
-- Its trigger signal no longer fires (no real task invokes it).
-- When it does fire, the router consistently picks another role instead.
-- Its entire scope has been absorbed by an adjacent role with better triggering.
-
-Retire by deleting the file and noting the retirement in a README or CHANGELOG so future readers understand the absence.
-
-### When to merge two roles
-
-- Their descriptions overlap enough that the router can't distinguish them reliably.
-- They have the same subclass and mostly the same skills loaded.
-- Their Rules and Workflows duplicate each other with minor variations.
-
-Prefer merging into the better-named of the two; record the alias so old references still resolve.
-
-### When to split a role
-
-- It has drifted across subclasses (executes + evaluates; produces + orchestrates).
-- Its Rules have bifurcated into two non-overlapping clusters.
-- Different real tasks consistently use only half of its Workflow.
-
-### When to demote a role to a mode
-
-- Another role already covers its context and could carry it as a named mode.
-- The role has no skills and no handoffs — probably too narrow to stand alone.
-- Example: `python-developer`, `python-reviewer`, `python-tester` demoted into modes of `python-engineer` when the Python workload didn't justify three separate agents.
-
-### When to merge two skills
-
-- Consumers' descriptions overlap by >70% in what they trigger on.
-- They are loaded together in every role that uses either.
-- Their rules refer back and forth to each other.
-
-### When to split a skill
-
-- Operating modes inside it have diverged (different rules for different tasks).
-- Reference material within one SKILL.md has grown larger than the actual rules.
-- Multiple roles load only parts of it, and the parts barely overlap.
-
-### When to push skill content into sibling files (progressive disclosure)
-
-Push detail out of SKILL.md when the material is:
-
-- **reference-style** (lookup tables, syntax cheat-sheets, command dictionaries)
-- **optional** (needed only for specialized tasks)
-- **format-heavy** (templates, script scaffolds, long examples)
-
-Keep in SKILL.md what every consuming role needs on every invocation: scope, triggers, rules, and a small set of canonical patterns.
-
-### Updating this guide
-
-Revise this document when a decision here proves wrong in practice. Source-of-truth guides earn their keep by being updated when reality teaches better. Record the change at the top of the file or in a sibling CHANGELOG.
-
----
+Load `lifecycle.md` when deciding whether to retire, merge, split, or demote a role, merge or split a skill, push skill content into sibling files, or update this guide.
 
 ## 8. Quick reference
 
@@ -221,7 +138,7 @@ Before creating a new capability:
    - Yes, otherwise → skill.
    - No → default to role if it's a deliverable type or analytical lens.
 5. **For a role:** pick a subclass (execution / orchestration / evaluation). Draft `description`. Draft Verification.
-6. **For a skill:** pick a `kind` (knowledge / policy / mixed). Draft `description`.
+6. **For a skill:** draft `description`, then follow `skill-design`.
 7. **Split check** — does the capability actually span both layers?
    - Yes → write both, and state in each which half is which.
 
@@ -230,18 +147,15 @@ Before editing an existing capability:
 - Is its `description` still accurate for what it does in practice? (Update this first.)
 - For a role: is its subclass still correct? Are the listed skills still the right ones? Is the handoff chain still correct? Is Verification still valid?
 - For a skill: has any other role started consuming it? If so, ensure the description still covers that use. Has the content grown enough to warrant progressive disclosure?
-- Run the lifecycle triggers in §7 to decide whether to keep, merge, split, demote, or retire.
+- Run the lifecycle triggers in `lifecycle.md` to decide whether to keep, merge, split, demote, or retire.
 
 ---
 
 ## 9. File locations
 
 - Roles live at: `agents/<role-name>.md`
-- Skills are packages rooted at `<skill-name>/SKILL.md` with optional
-  references, scripts, and assets.
-- This guide and the role template are bundled with `role-design`; the skill
-  template is bundled with `skill-design`.
-- Repository profiles define inventory locations, activation, and additional
-  metadata.
+- Skills are packages rooted at `<skill-name>/SKILL.md` with optional references, scripts, and assets.
+- This guide and the role template are bundled with `role-design`; the skill template is bundled with `skill-design`.
+- Repository profiles define inventory locations, activation, and additional metadata.
 
 Update this guide when a decision here proves wrong in practice. Source-of-truth documents earn their keep by being revised when reality teaches better.

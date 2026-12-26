@@ -1,50 +1,62 @@
 # Downscaling and bias adjustment
 
-Load when choosing between a dynamical and a statistical path from coarse model output to impact scale, when picking a bias-adjustment method family, or when reviewing whether an existing adjustment is defensible. For the delta-change *construction* itself — which form per variable, dry-month floors, seasonal resolution — use `change-factors.md`; this file covers only where delta-change sits inside the method family.
+Load when choosing a path from coarse model output to impact scale, choosing or reviewing a bias-adjustment method, or judging whether an existing adjustment is defensible. For delta-change construction (form per variable, dry-month options, windows) use `change-factors.md`.
 
-## Why a gap exists
+## Method families
 
-GCMs run at roughly 50–250 km horizontal resolution. Impact models — hydrological models in particular — typically need ≤10 km and often point- or station-scale fidelity ([@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction); [@c3s-uls-2021](bibliography.md#^c3s-uls-2021)). Two method families close that gap, and they answer different questions: dynamical downscaling adds *process* resolution, statistical post-processing matches *statistics*.
+- **Dynamical downscaling** nests a regional climate model (RCM) in a driving GCM or reanalysis. Convection-permitting models (CPMs) run at kilometre scale and resolve convection explicitly [@fosser-2024-cpm](bibliography.md#^fosser-2024-cpm).
+- **Statistical approaches** comprise perfect prognosis (transfer functions or analogues calibrated on observed large-scale predictors), bias adjustment (adjusting simulated statistics toward observations over a calibration period), delta change, weather generators, and hybrids and emulators [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
+- **Bias adjustment** ranges from additive and scaling corrections to quantile mapping; trend-preserving variants and multivariate methods exist [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021). Delta change is not a bias correction: it applies a model change signal to observations [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
+- **Machine-learning downscaling and emulators** are not covered by this skill's sources; treat claims about their extrapolation to future climates as unassessed.
 
-## Dynamical downscaling
+## Added value
 
-- Nest a higher-resolution RCM inside a driving GCM (or reanalysis). The RCM inherits the driver's lateral boundary conditions while resolving regional processes — orography, land-sea contrast, kilometre-scale convection — that the GCM cannot represent [@giorgi-2019](bibliography.md#^giorgi-2019).
-- Expect added value where it is assessed: AR6 WG1 Ch 10 assesses *very high confidence* that dynamical downscaling adds value over complex orography and heterogeneous surfaces, and *high confidence* that kilometre-scale simulations improve convection and sub-daily precipitation extremes [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
-- Treat resolution as insufficient on its own. AR6 also notes that increasing resolution does not resolve all biases, and that without the right forcings and feedbacks an RCM inherits its driver's errors ([@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021); [@giorgi-2019](bibliography.md#^giorgi-2019)).
-- Read CORDEX as the coordinated form of this family — standard domains, consistent boundary-condition protocols, cross-model comparability. Per-domain conventions are in `datasets.md`.
+- Do not assume resolution adds value. Added value is most likely where regional processes matter (complex terrain, coasts, urban areas, convection), needs a physical reason, and should be shown with multivariate evaluation, because univariate agreement can come from compensating errors [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
+- Expect CPMs to sharpen summer sub-daily extremes: over the greater Alpine region the CPM ensemble halved the model-uncertainty share of summer hourly precipitation extremes, but not in winter, and the evidence covers one region and one scenario [@fosser-2024-cpm](bibliography.md#^fosser-2024-cpm).
+- Read a grid-cell series as an area value, not as an observation at a point in the cell [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
 
-## Statistical downscaling and bias correction
+## What adjustment assumes and cannot fix
 
-Post-processes model output to match observed climate statistics, usually at low computational cost. The family runs from simple **delta-change** (an observed series modified by a model-derived change signal), through **linear scaling**, to **quantile mapping** and its variants [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction). Two variants matter operationally:
+- The crucial assumption is that the model skilfully simulates the processes relevant to the corrected variable, including their change; adjustment cannot overcome model mis-specification [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
+- Many biases are state-dependent (temperature biases depending on temperature, soil moisture or albedo), against the method's stationarity assumption; judge fitness by process-based evaluation [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
+- Standard adjustment does not correct circulation errors and can give implausible results where weather-type frequency or location is biased; selecting models with low circulation biases can reduce this [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
+- Used as downscaling of a coarse GCM, adjustment adds no sub-grid information, cannot generate local phenomena such as inversions or valley breezes, may inflate extremes and misses sub-grid change (a trend-preserving correction missed about a third of springtime warming in the Sierra Nevada). Use it for downscaling only where sub-grid variation is smooth ([@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction); [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021)). NEX-GDDP-CMIP6 states the same limit for itself [@thrasher-2022-nex-gddp-cmip6](bibliography.md#^thrasher-2022-nex-gddp-cmip6).
 
-- **Quantile delta mapping (QDM)** — bias-corrects quantiles *while* preserving the model-projected change in those quantiles [@cannon-2015-qdm](bibliography.md#^cannon-2015-qdm).
-- **ISIMIP3BASD** — trend-preserving parametric quantile mapping built on that change-preservation logic; the method behind ISIMIP-distributed forcings [@lange-2019-isimip3basd](bibliography.md#^lange-2019-isimip3basd).
+## Trend handling (contested)
 
-Read this progression as increasing complexity and increasing fidelity to the projected change signal, not as a required sequence of steps.
+Standard quantile mapping is in general not trend preserving; for example, it inflates the trend when the simulated distribution is too narrow. Variants preserve the trend in the mean or per quantile, and preserving quantile trends need not preserve the mean trend [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction). Whether quantile mapping's trend modification corrects state-dependent bias or is an invalid extrapolation is disputed, and some studies found no clear advantage for trend-preserving variants [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
 
-## What the adjustment assumes, and what it cannot fix
+- Decide explicitly whether to preserve or alter the change signal, whether to downscale, and which aspects (marginal, spatial, temporal, multivariate) to correct [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
+- When the simulated change is not trusted, say that no plausible trend can be given or derive an expert estimate; never present an implausible trend as best knowledge [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
+- Record the product's trend handling and method version: ISIMIP3BASD preserves trends per quantile, NEX-GDDP-CMIP6 preserves temperature trends through a running mean, and a method version change can alter signal preservation ([@frieler-2026-isimip3b](bibliography.md#^frieler-2026-isimip3b); [@thrasher-2022-nex-gddp-cmip6](bibliography.md#^thrasher-2022-nex-gddp-cmip6)).
+- Do not try to correct a model's global climate sensitivity with a local adjustment [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
 
-- State the assumption correctly: bias adjustment does **not** assume the model is unbiased. It assumes the model skilfully simulates the processes relevant to the variable being corrected, *including how those processes change under future forcing* [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction). That is the assumption to test against — and it is violable, which is why the choice is a judgement rather than a default.
-- Accept that bias correction cannot repair structural model error. A model that misrepresents the governing process cannot be corrected into representing it [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
-- Treat standard quantile mapping as *not* trend-preserving. Corrections calibrated on day-to-day variability are extrapolated to long-term forced trends, which can inflate or distort the climate-change signal in inflated-variance distributions [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction). Choose QDM or an ISIMIP3BASD-style method when the projected change in the distribution is the quantity of interest ([@cannon-2015-qdm](bibliography.md#^cannon-2015-qdm); [@lange-2019-isimip3basd](bibliography.md#^lange-2019-isimip3basd)).
+## Multivariate and compound-event caveats
 
-## Sequencing the two families
+- Univariate adjustment of several variables can increase bias in a compound indicator; multivariate adjustment necessarily alters the model's temporal sequencing and, in the limit, becomes a multivariate delta change ([@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021); [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction)).
+- Avoid corrections that break physical consistency, such as the diurnal cycle of precipitation or monsoon onset [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
+- For compound events, adjust both marginals and dependence, and expect to need far larger samples than for univariate extremes; SMILEs supply them ([@bevacqua-2023-compound](bibliography.md#^bevacqua-2023-compound)).
+- Threshold-based indices inherit model and adjustment biases, and there is no general agreement on which method to apply [@ipcc-ar6-wg1-ch12-2021](bibliography.md#^ipcc-ar6-wg1-ch12-2021). Fixed local thresholds amplify model uncertainty because higher-sensitivity models cross them earlier [@lafferty-sriver-2023](bibliography.md#^lafferty-sriver-2023).
 
-- Prefer dynamical downscaling first and bias adjustment second **when both are available**. AR6 WG1 cautions that using bias adjustment *as* statistical downscaling — particularly for coarse GCMs — can lead to substantial misrepresentation of regional climate change [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
-- Guard the interaction between links. An RCM's added value can be erased by a poorly targeted bias adjustment, and an adjustment that inflates a trend can override the model's actual climate-change signal ([@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction); [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021)).
-- Adjust ISIMIP-distributed forcings zero times. The adjustment is performed at source by the protocol maintainers against a single observational reference — EWEMBI for ISIMIP2b, W5E5 for ISIMIP3 — and a second pass reapplies a correction the data already carries, breaking the trend-preservation property of the original method ([@frieler-2017-isimip2b](bibliography.md#^frieler-2017-isimip2b); [@lange-2019-isimip3basd](bibliography.md#^lange-2019-isimip3basd)).
-- Record which link produced which property. Downstream consumers cannot infer from a file whether it has been downscaled, adjusted, both, or neither; state it in metadata alongside the reference dataset used.
+## Evaluation
+
+- Cross-validating calibrated marginals is insufficient. Test non-calibrated aspects (interannual variability, spell lengths) in reanalysis-driven and GCM-driven settings [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction).
+- Observational uncertainty, the calibration period and internal variability affect calibration and the change signal; cross-validation under multi-decadal variability can reject a valid adjustment or accept an invalid one. Practice reported in AR6: provide raw output alongside adjusted data, keep the target resolution close to the model's, and understand model biases before adjusting [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
+
+## Downscaling uncertainty
+
+- Downscaling and adjustment choices can contribute substantial local uncertainty; for several precipitation metrics and extremes, differences among downscaled ensembles exceeded the difference between the lowest and highest emission scenarios [@lafferty-sriver-2023](bibliography.md#^lafferty-sriver-2023).
+- "Downscaling uncertainty" includes the training observations and period, regridding and method configuration, not only the algorithm; relying on one product risks overconfidence [@lafferty-sriver-2023](bibliography.md#^lafferty-sriver-2023).
+- Larger spread after downscaling can be a more complete representation of uncertainty rather than worse information [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021).
 
 ## Choosing a path
 
 | Situation | Path |
 |---|---|
-| Regional process detail matters (orography, convection, extremes) and an RCM ensemble exists | Dynamical downscaling, then bias adjustment against the local observation base |
-| Impact model needs consistent multi-sector forcing and the ISIMIP variable shortlist suffices | Consume ISIMIP-distributed forcings directly; add no adjustment |
-| Decision rests on long-term mean shifts and the observed sequence should be conserved | Delta-change construction — see `change-factors.md` |
-| Projected change in the *distribution* (quantiles, extremes) is the quantity of interest | QDM or an ISIMIP3BASD-style trend-preserving method |
-| Only a coarse GCM is available and no RCM exists | Proceed with statistical methods, and record the AR6 caution that this substitutes adjustment for downscaling |
-
-## References
-
-Resolve citation keys in `bibliography.md`.
+| Regional processes (orography, convection, extremes) shape the change and RCM or CPM output exists | Use the RCM or CPM output; adjust against local observations if absolute values or thresholds matter |
+| Only changes in the mean, percentile indices or qualitative statements are needed | Adjustment may be unnecessary [@ipcc-ar6-wg1-ch10-2021](bibliography.md#^ipcc-ar6-wg1-ch10-2021) |
+| The observed sequence should be kept and only mean shifts matter | Delta change; see `change-factors.md` |
+| Projected change in the distribution is the quantity of interest | If the simulated change is trusted, a trend-preserving method; otherwise state that no plausible trend can be given. State and justify the choice [@maraun-2016-bias-correction](bibliography.md#^maraun-2016-bias-correction) |
+| A product is already adjusted at source | Follow the re-adjustment rule in `SKILL.md` § Dataset families |
+| Only coarse GCM output exists and sub-grid processes matter | Adjustment alone will not add the missing processes; state that limit with the result |
+| Local thresholds drive the decision | Compare more than one downscaled product |

@@ -1,0 +1,37 @@
+# Copy this card for a figure whose design decisions need a reviewable record.
+# Replace examples and remove fields that do not apply. Keep numerical results
+# and case-specific naming rules in the host project.
+question: ""          # One comparison or claim, in plain language.
+audience: ""          # Who will use the figure and for what decision?
+delivery:
+  context: ""        # Paper, report, slide, standalone image, or other.
+  intended_size: ""  # Physical or display size; renderer sets exact dimensions.
+form:
+  chart_type: ""
+  reason: ""         # Why this form answers the question.
+data:
+  quantity: ""
+  units: ""
+  support: ""        # Source, period, spatial support, and population.
+encoding:
+  primary: ""        # Quantity -> position, length, colour, etc.
+  categories: ""     # Identity -> colour plus non-colour channel, if needed.
+  facets: ""         # Split, order, and shared axes.
+scales:
+  axes: ""           # Limits, transforms, baselines, and tick policy.
+  colour: ""         # Palette class, norm, midpoint or class breaks.
+  key: ""            # Legend/colourbar content and placement.
+missing_data:
+  display: ""        # Gaps, masked cells, explicit unavailable product, etc.
+  reason: ""         # Explain exclusions or unsupported results.
+uncertainty:
+  kind: ""           # None, observed variability, ensemble spread, interval.
+  definition: ""     # Population, statistic, level/method when inferential.
+caption:
+  core: ""           # Quantity, comparison, encoding, support.
+  qualification: ""  # Method or limitation needed for interpretation.
+review:
+  values_against_table: ""  # Check plotted quantities and denominators.
+  intended_size: ""       # Readability, clipping, labels, whitespace.
+  accessibility: ""      # CVD, grayscale, contrast, redundant coding.
+  disposition: ""        # Pass, revise, or unavailable with reason.

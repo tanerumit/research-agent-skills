@@ -2,133 +2,65 @@
 name: role-design
 description: >
   Use when deciding whether a capability should be a role or skill, or when
-  authoring/refactoring agent role files.
-  Trigger when creating, revising, judging, splitting, merging, or auditing
-  roles, subclasses, handoffs, pipelines, role descriptions, or role/skill
-  boundaries.
-  Invoke before editing agent role files.
-theme: agent-system
+  authoring/refactoring role files. Trigger when creating, revising, splitting,
+  or merging roles, subclasses, handoffs, pipelines, descriptions, or role/skill
+  boundaries. Invoke when about to edit agent role files. Use role-maintenance
+  for quality reviews and audits of existing roles.
+theme: agents
 version: v0.11.1
 ---
 
 # Role Design
 
 ## Scope
-This skill covers the design of agent roles: deciding *whether* a capability
-belongs as a role at all, *which subclass* it is (execution, orchestration,
-evaluation), and producing a well-formed role file for the active runtime or
-repository profile. Authoring skill files is out of scope — use
-`skill-design`. The full expository reference is
-`references/roles-and-skills.md`; this file holds the operational minimum.
 
-## Non-Goals
-
-- Use `skill-design` for skill files.
-- Use `role-maintenance` for role scoring, benchmarking, or quality diagnosis.
-- Use the target repository's bridge capability for manifest, theme,
-  activation, or repository-side wiring. In the brain checkout, load
-  `references/brain-profile.md`.
-- Do not collapse cross-cutting expertise into a role when multiple roles should consult it as a skill.
-
-## The role/skill distinction
-
-A **role** has workshop and produces a deliverable — it is routed to by the pipeline or Claude Code's Task tool. A **skill** is reference material consulted while doing work — it is loaded inside a role.
-
-Resolve role and skill locations from the active runtime or repository profile;
-do not assume `agents/` or `skills/` elsewhere.
+Design bounded agent responsibilities and author role files for the active runtime or repository profile. This skill has edit authority over owned roles. `role-maintenance` owns independent review and behavioural evidence, `skill-design` owns skill files, and the repository bridge owns activation and manifest wiring.
 
 ## The decision test
 
-Before drafting a role file, run both tests. If the answers conflict, the capability is probably split across both layers.
+Apply when creating a capability or changing its ownership. A small edit does not reopen a settled boundary.
 
-**Test A — Multiplicity.** *Can multiple different roles legitimately consult this expertise for different kinds of deliverables?* If yes → **skill**.
-
-**Test B — Workflow.** *Does this produce a bounded deliverable with decision authority over approach, structure, and completion?* If yes → **role**.
-
-When both fire, multiplicity wins. Cross-cutting expertise is a skill even if it also has a "deliverable" shape.
+- Expertise consulted by multiple roles belongs in a **skill**.
+- A bounded deliverable with authority over approach and completion belongs in a **role**.
+- When both apply, put the shared expertise in a skill and keep a role only if it adds distinct decision authority. Use a mode of an existing role when that covers the need without another routing hop.
 
 ## Role subclasses
 
-Declare one. Do not mix.
+Declare one primary responsibility. When a workflow requires independent evaluation, keep it apart from the authority to rewrite its subject.
 
-- **Execution** — produces the primary artifact (code, documents, analyses, figures). Majority of roles. Pipeline input: `original` or `all`. Verification often executable. Examples: `r-developer`, `academic-writer`, `geospatial-data-analyst`.
-- **Orchestration** — decomposes tasks, sequences work across roles, integrates outputs. Pipeline input: `all`. `handoff` is load-bearing. Verification is about combined-output correctness.
-- **Evaluation** — assesses outputs and returns judgment, critique, or verdict. Pipeline input: `previous`. Verification is traceability. Examples: `r-reviewer`, `critical-thinker`, `model-validator`.
+- **Execution:** produces the primary artifact; input usually `original` or `all`; verification checks the artifact.
+- **Orchestration:** sequences and integrates work; input usually `all`; handoffs and combined-output verification are essential.
+- **Evaluation:** returns findings or judgment; input usually `previous`; verification traces findings to evidence.
 
-A role muddled across subclasses — an "auditor that also rewrites" — should be split.
+## Rules
 
-## Templates
-
-Annotated role templates live in dedicated reference files — load before drafting:
-
-- `references/role-template.md` — role frontmatter (`name`, `subclass`, `theme`, `description`, `model`, optional `tools`, `pipeline`, `skill_bindings`, `handoff`), section skeleton, frontmatter rules, the runtime-reserved-key rule, drift rule, verification notes. Typical length 60–95 lines.
-- For skill files, use `skill-design` and its skill-template reference.
-
-These are the single source of truth for the templates. Do not draft from memory — the annotations matter.
-
-## Rules for writing a role
-
-- Run the decision test before drafting. If multiplicity test fires, stop — this is a skill, use `skill-design` or hand off to someone who will.
-- One role, one subclass. Declare it in the body; do not mix.
-- The `description` field alone decides routing. Body must not contradict it.
-- Every rule in the body is imperative and testable.
-- Prefer positive instructions. Opus 4.7 follows negative commands literally and attaches them to the next clause — `do X instead of Y` works better than `don't do Y`. State what the role should do, not just what to avoid.
-- Every role declares a verification method — never omit the section.
-- Treat frontmatter as an adapter contract. Require only fields the active
-  runtime or repository profile consumes; keep routing metadata and body scope
-  aligned.
-- Brain-only metadata must never occupy a key a supported runtime reserves —
-  `name`, `description`, `model`, `tools`, `skills`. Runtimes cross-read each
-  other's role directories, so a canonical file exposed unconverted doubles as
-  a runtime file. Unknown keys are ignored with a warning and are safe; a
-  reserved key holding a non-conforming value type is a hard load error that
-  drops the role silently. Rename instead: `skill_bindings:`, not `skills:`.
-  Full rationale in `references/role-template.md` § Frontmatter rules.
-- When a profile defines provider-neutral capability tiers, choose by blast
-  radius and let the runtime adapter resolve the concrete model. Do not invent
-  tier names or tracked model mappings outside such a profile.
-- Skills are loaded, not replicated. If a rule already lives in a skill, reference the skill — do not copy its content.
-- Mirror frontmatter `skill_bindings:` in the body `## Skills` section — a bullet per entry, in the same order; the section is required whenever the list is non-empty.
-- **Bind `always` only when the role cannot act without the skill; bind everything situational `when …`.** Under a manifest-scoped activation model an unconditional binding usually does double duty: it guarantees the skill for that role *and* promotes it into the main thread's always-on set for the whole repository, so one specialist's `always` charges every session in that repository the skill's description — including sessions that never invoke the role. A `when …` binding stays reachable through the runtime's path-read fallback at no standing context cost. When the role genuinely cannot act without a skill the main thread never needs, say both things at once if the profile supports it — the brain spells this `always (role-only)`: unconditional for the role, unpromoted for the repository. Where the profile separates the two, bare `always` is a claim that the *root* thread needs the skill, not only the role; if you cannot name root demand for it, bind role-only.
-- Routing sanity check: the `description` must uniquely distinguish this role from existing roles in `agents/`.
-- Apply release bookkeeping only when the target repository profile defines it.
+1. Include guidance only when it changes a consequential decision, prevents a credible failure, or supplies knowledge the agent lacks. Bind a skill instead of copying its rules, and write no persona prose.
+2. Routing follows the description, not the body. When scope changes, change the description first, and keep it distinct from the neighbouring roles.
+3. Write concrete actions and observable outcomes. State how the role verifies its output and what it does on failure or uncertainty.
+4. Treat frontmatter as an adapter contract. Require only the fields the active runtime or profile consumes, and keep custom metadata out of runtime-reserved keys: bindings go under `skill_bindings:`, never `skills:`. Use YAML the runtime accepts; a multiline binding condition must mean the same to the checker and the generated profiles, and a parser disagreement is a tooling defect.
+5. Bind situational expertise `when …`. Make a binding unconditional only when the role cannot act without the skill. Where a profile separates role loading from root activation, use its role-only binding unless the root thread also needs the skill.
+6. Mirror non-empty `skill_bindings:` in `## Skills`, one bullet per entry in the same order, and keep body handoffs identical to the frontmatter list.
+7. Where a profile defines provider-neutral capability tiers, choose by blast radius and let the runtime adapter resolve the model. Outside such a profile, name no tiers or model mappings.
 
 ## Workflow
 
-1. Clarify the capability: deliverable, trigger, decision authority.
-2. Run the decision test (A and B). If skill → stop and defer to `skill-design`.
-3. Declare subclass. Note its design implications (what the role leans on).
-4. Draft `description`; stress-test against false positives and false negatives.
-5. Write Scope and Non-goals.
-6. Identify skills to load, with trigger conditions.
-7. Sketch handoffs if the role participates in a chain.
-8. Write Rules — subclass-grounded, imperative, testable.
-9. Write Workflow as the default sequence.
-10. Specify Verification: method, success, failure, escalation.
-11. Write Output structure.
-12. Cross-check: description, subclass, skills, handoff, and body are internally consistent.
+1. **Decide whether the role should exist.** For creation, substantial redesign or any review, choose keep, tighten, demote to a mode of an existing role, merge into a neighbour, or retire. Decide from the decision test, whether real tasks reach the role (the usage report in `skill-maintenance` counts dispatches), whether a neighbour already holds its deliverable and authority, and what the extra routing hop costs. Load `references/lifecycle.md` for the signals. A small edit to a role that is plainly in use skips this step. Merging, demoting or retiring needs the owner's decision and the repository bridge for wiring.
+2. **Read and scope.** Read the role, its bound skills, its handoff receivers and the neighbouring descriptions. Identify the requested outcome and any accepted findings. In the brain checkout, load `references/brain-profile.md` before decisions it governs. For creation or redesign, sketch one representative task, its expected result, and a plausible result that looks complete but fails; shape the role to prevent that failure. Load `references/roles-and-skills.md` for an unresolved boundary or subclass question, and `references/worked-examples.md` when the case resembles a settled one.
+3. **Shape the contract.** For creation or substantial refactoring, load `references/role-template.md` and design routing, authority, bindings, handoffs, verification and output together. A small edit revises the affected guidance and reads only the template sections it touches.
+4. **Apply the change.** Before removing useful guidance, confirm where it now lives. Apply release bookkeeping when the repository profile defines it.
+5. **Self-check.** Run the completion checks, then read the changed parts against the shared [defect list](../skill-design/references/content-defects.md) and `references/roles-and-skills.md` § 6, one defect at a time. Fix what you find. A `role-maintenance` review is needed only for an independent read, a claim about behaviour, or the owner's request; switching skills does not make the author independent. After a changed description, subclass or boundary, run `role-maintenance`'s selection probe and report its result with the change. Paid runs need the owner's authorization, which a repository profile may grant as a standing one; without it, report routing as untested. An edit that leaves all three unchanged needs no probe.
 
-## Verification
+## Completion checks
 
-- Confirm `name`, quoted `description`, `subclass`, `pipeline`, `skill_bindings`, `handoff`, scope, non-goals, rules, workflow, verification, and output contract are present when applicable.
-- Confirm no frontmatter key collides with a runtime-reserved key — in particular that the binding list is `skill_bindings:` and not `skills:`.
-- Check descriptions uniquely route against existing roles and quote YAML-sensitive punctuation.
-- Confirm role skills are loaded by reference rather than copied.
-- Confirm frontmatter–body closure: a non-empty `skill_bindings:` list has a body `## Skills` section with a matching bullet per entry, and any `## Handoffs` section names the same roles as frontmatter `handoff`.
-- Run or request `role-maintenance` scoring after non-trivial role changes.
-- Report skipped checks, unresolved boundary issues, and residual risk.
+- Required adapter fields are present and the YAML is valid; the description agrees with the body; every binding and handoff resolves and is mirrored.
+- Available conformance checks pass, with required failures repaired and advisory findings judged.
+- The reading cost is proportionate, counting unconditional bindings and mandatory references.
+- The report states what changed, the checks run, any changed routing, subclass or handoff decision, and that disk inspection does not show a fresh session adopting the edit.
 
-## Output
+## References
 
-- State role path, subclass, routing description, loaded skills, handoff contract, verification method, and remaining risk.
-- Hand off skill-file edits to `skill-design` and quality review to `role-maintenance`.
-
-## Progressive disclosure
-
-Three reference files, loaded as needed:
-
-- `references/role-template.md` — load before drafting or refactoring a role. Annotated skeleton, frontmatter rules, drift rule, verification notes.
-- `references/brain-profile.md` — load only for a detected brain checkout;
-  adds artifact paths, metadata, tier mapping, history, and wiring policy.
-- Skill authoring templates live under `skill-design`.
-- `references/roles-and-skills.md` — methodology guide, load when the current task falls outside the operational minimum above. Covers full subclass design implications, decision-test tiebreakers, the operational difference table, worked examples, anti-patterns, and role/skill lifecycle (retirement, merge, split, demotion).
+- How is a role file laid out, and what does each frontmatter field do? `references/role-template.md`
+- Is this a role, a skill or both, which subclass, and which anti-patterns should the self-check look for? `references/roles-and-skills.md`
+- Has a boundary like this one been settled before? `references/worked-examples.md`
+- Should this role be retired, merged, split or demoted to a mode? `references/lifecycle.md`
+- What does the brain checkout require for paths, metadata, tiers, history and wiring? `references/brain-profile.md`

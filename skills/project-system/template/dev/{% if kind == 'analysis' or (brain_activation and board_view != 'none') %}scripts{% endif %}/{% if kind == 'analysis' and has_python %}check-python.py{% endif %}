@@ -1,0 +1,13 @@
+"""Parse analysis and developer Python scripts without executing them."""
+
+import ast
+from pathlib import Path
+
+files = sorted(
+    path
+    for directory in (Path("scripts/python"), Path("dev/scripts"))
+    for path in directory.rglob("*.py")
+)
+for path in files:
+    ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+print(f"Parsed {len(files)} Python script(s); syntax OK.")

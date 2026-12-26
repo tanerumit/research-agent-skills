@@ -1,147 +1,72 @@
 ---
 name: python-plotting
-description: >
-  Use when authoring, revising, debugging, or composing static publication
-  figures in Python with Matplotlib. Trigger when plt.subplots,
-  subplot_mosaic, GridSpec, multi-panel labels, figure size, typography, or
-  clipping appear. Invoke when exporting PDF, SVG, PNG, or Seaborn plots for a
-  paper or technical report. Not for chart-selection rationale (use
-  `data-visualization`), R figures (use `ggplot2`), interactive graphics (use
-  `plotly`), or exploratory statistical plotting alone (use `seaborn`).
-theme: visualization
-version: v0.3.0
+description: Use when creating or revising static scientific figures in Python with Matplotlib, including Seaborn, xarray, GeoPandas, and Cartopy plots. Trigger when plt.subplots, subplot_mosaic, GridSpec, shared legends or colorbars, figure size, typography, date axes, map axes, or clipped artists appear. Invoke when exporting PDF, SVG, PNG, or TIFF for a paper, report, or slide. Not for chart-selection, palette rationale, or map design (data-visualization), interactive graphics (plotly), or R code (ggplot2).
+theme: visual-design
+version: v0.4.0
 ---
 
-# Python Publication Figures
+# Python Plotting
 
 ## Scope
 
-Author and revise reproducible static figures in Python, centered on
-Matplotlib's object-oriented API. Own figure construction, multi-panel
-composition, typography, physical sizing, and export. Use Seaborn as a
-Matplotlib-compatible plotting layer when it reduces statistical-plot
-boilerplate.
+Build reproducible static figures with Matplotlib's object-oriented API: implementation, panel composition, typography, physical size, and export. Seaborn, xarray, GeoPandas, and Cartopy are covered where they draw onto Matplotlib axes.
 
 ## Non-Goals
 
-- Use `data-visualization` for chart form, visual encoding, palette rationale,
-  accessibility strategy, and table-versus-chart decisions.
-- Use `seaborn` for exploratory statistical graphics and its API surface.
-- Use `plotly` for interactive HTML graphics.
-- Use `ggplot2` for R plotting code.
-- Use `cartographic-figures` for map projections, map furniture, layer
-  hierarchy, raster/vector alignment, and terrain representation.
-- Do not hard-code journal dimensions, file formats, or resolution tables.
-  Read the current target-journal guidance when a submission target is known.
+- What the figure should show and how it encodes it, including map design: `data-visualization`. Settle the form, scales, colours, and treatment of uncertainty there, then build here.
+- Interactive graphics: `plotly`. R: `ggplot2`.
+- Reprojection, regridding, masking, and nodata: `python-geospatial`.
+- Model fitting and the computation of intervals: the analysis. Plot the results supplied; never invent an interval.
 
-## Operating Rules
+## Rules
 
-1. **Design at final physical size.** Set figure width and height in inches
-   before adding artists. Convert a journal width once at the boundary
-   (`millimetres / 25.4`) and keep it as a named constant. Judge fonts,
-   linewidths, markers, and spacing at that size.
+1. **Fix the delivery contract first.** Read the project's plotting conventions and the destination's requirements: physical size, formats, background, fonts. With no destination given, proceed on stated working assumptions. A paper, a report, and a slide are three different sizes.
+2. **Design at final size.** Set width and height before drawing, converting millimetres with `mm / 25.4`. Give text, line widths, and annotation offsets in points. Fix crowding by simplifying or rearranging panels, not by enlarging a canvas that will be shrunk later.
+3. **Separate preparation from drawing.** Pass plot-ready arrays or tables to functions that take an `Axes`. Check shapes, alignment, units, category order, and the missing-value policy before drawing.
+4. **Keep state local.** Use explicit `Figure` and `Axes` objects and `plt.rc_context` for style. Keep the context open through saving, because some settings are read at save time. In a batch script, select a headless backend before importing pyplot, and close each figure after its last export.
+5. **Use one layout engine.** Prefer `layout="constrained"` with `subplots`, `subplot_mosaic`, or `GridSpec`. Never call `tight_layout` on a constrained figure: it switches the engine off. For fixed-aspect panels such as maps, try `layout="compressed"`.
+6. **Call other libraries at axes level.** Use Seaborn functions that take `ax=`, `DataArray` plot methods with `ax=`, and `GeoDataFrame.plot(ax=...)`. Use a figure-level or faceting call only when it owns the whole figure, then size and export the figure it returns.
+7. **Map identity to style explicitly.** Give each category its colour, marker, and line type by name, the same in every figure. Never let palette order assign meaning. Share one `norm` and colormap across panels that are compared.
+8. **Share only what is shared.** Share axes for the same quantity and transform. Use one legend or colour bar only when the encoding really is common to the panels.
+9. **Make text portable.** Prefer installed fonts and Mathtext. Enable external TeX only when it is required and available. Decide deliberately between editable SVG text and outlined text. Rasterize dense data artists only, keeping text and axes as vectors.
+10. **Export deliberately.** Use `fig.savefig`. Set raster resolution from the target. Tight bounding-box export changes the physical dimensions, so leave it off when the size is fixed. Set the background explicitly.
+11. **The saved file is the check.** Open each delivered format at its intended size. Creating the file proves nothing about how it looks.
+12. **Use real APIs.** Call existing project helpers and documented functions. Check the installed version before using a newer one.
 
-2. **Use the object-oriented API.** Create `Figure` and `Axes` explicitly and
-   call methods on them. Limit `matplotlib.pyplot` to figure creation, style
-   contexts, and lifecycle operations. Pass an `Axes` into helper functions
-   instead of relying on current global state.
+## File names
 
-3. **Keep data preparation separate from drawing.** Compute summaries,
-   intervals, ordering, units, and masks before plotting. A plotting function
-   should receive plot-ready data and should not silently change the
-   statistical estimand.
+Follow the host project's convention. Otherwise name a standalone figure so that it can be identified outside the report: `<dataset>_<variable>_<plot>.png`. Use the dataset ID when one dataset is plotted and `comparison` for several. Add `_captioned` before the extension for a variant with an embedded caption.
 
-4. **Localize style.** Apply typography and line defaults with
-   `matplotlib.rc_context()` or an explicit style context. Avoid mutating
-   process-wide `rcParams` in imported modules or notebooks where later cells
-   may inherit the state.
+## Procedure
 
-5. **Compose panels with one layout system.** Prefer
-   `layout="constrained"` with `subplots`, `subplot_mosaic`, or `GridSpec`.
-   Do not call `tight_layout()` on the same figure because it disables
-   constrained layout. Use `subplot_mosaic` when semantic panel names improve
-   the code; use `GridSpec` when spans or nested geometry require it
-   ([@matplotlib-constrained-layout](references/bibliography.md#^matplotlib-constrained-layout)).
-
-6. **Measure artists in physical units, not axes fractions, while the layout is
-   still settling.** Constrained layout resizes axes as artists are added, so an
-   axes-relative measurement of something built early is measured against an
-   axes that no longer exists — the same legend can report one width before the
-   main artists are drawn and a materially different one after. Take
-   `artist.get_window_extent(renderer)` and divide by `fig.dpi` to get inches,
-   then convert with the panel size the figure was designed to. Reach for a
-   measurement at all only when one element must be sized against another;
-   otherwise let the layout engine place things.
-
-7. **Make panel semantics explicit.** Share axes only when their scales are
-   genuinely comparable. Add panel labels in axes coordinates, keep ordering
-   stable, and use one legend or colorbar for a shared encoding. Avoid repeated
-   legends that compete with the data.
-
-8. **Treat Seaborn as an axes-level layer by default.** For custom multi-panel
-   figures, call Seaborn functions that accept `ax=`. Use figure-level Seaborn
-   functions only when their faceting owns the complete figure, then operate on
-   the returned figure object for sizing and export.
-
-9. **Label quantities, not implementation details.** Use concise labels with
-   units, define uncertainty in the caption, and show sample size when it
-   affects interpretation. Keep panel titles descriptive; reserve the figure
-   title for manuscript or report composition unless the target format needs
-   one.
-
-10. **Export from the `Figure`.** Call `fig.savefig(...)`, not
-    `plt.savefig(...)`. Prefer PDF or SVG for line art and text; use PNG or TIFF
-    when the delivery target requires raster output. Set raster DPI explicitly,
-    and inspect transparency, font embedding, and bounding-box behavior in the
-    actual exported file ([@matplotlib-savefig](references/bibliography.md#^matplotlib-savefig)).
-
-11. **Render before declaring success.** Save at least one vector deliverable
-    when supported and one raster preview. Open the outputs and inspect them at
-    final size for clipping, overlaps, unreadable text, inconsistent line
-    weight, rasterized labels, and excess whitespace. Re-run the relevant
-    `data-visualization` accessibility checks when color or redundant encoding
-    changed.
-
-## Workflow
-
-1. Identify the target medium, required dimensions, required formats, and
-   existing project plotting conventions. Use current journal instructions
-   when a journal is named.
-2. Confirm that chart form, encodings, and uncertainty semantics are already
-   decided; otherwise use `data-visualization` first.
-3. Prepare plot-ready data separately from the drawing functions.
-4. Choose the layout primitive and define the figure's final physical size.
-5. Build each panel through functions that accept `Axes` and return the artists
-   needed for shared legends, colorbars, or tests.
-6. Apply localized style, consistent labels, and semantic panel lettering.
-7. Export the required vector/raster deliverables from the `Figure`.
-8. Open the exported files, inspect them at final size, and revise until the
-   verification checks pass.
+1. Read the code that produces the figure, the data it expects, and the delivery contract.
+2. Confirm the design is settled; if the comparison or encoding is open, use `data-visualization`.
+3. Prepare the data: aligned arrays, explicit intervals, category styles, shared scales.
+4. Set the final dimensions and the local style, and choose the layout primitive.
+5. Draw the panels. Load the reference for the kind of plot:
+   - bars, interval lines, scatter, heatmaps, and time axes: `references/plot-patterns.md`;
+   - maps and gridded data: `references/maps-and-gridded-data.md`.
+6. Add shared legends, colour bars, and panel labels: `references/layout-and-style.md`.
+7. Export inside the style context and inspect the saved files: `references/export-and-review.md`.
 
 ## Verification
 
-- Run the narrowest script, notebook cell, or document render that generates
-  the figure from clean inputs.
-- Confirm the saved dimensions and raster resolution match the declared target.
-- Open every delivery format; verify labels, legends, annotations, and colorbars
-  are present and unclipped.
-- Inspect the figure at final physical size rather than relying on an enlarged
-  notebook or IDE preview.
-- Confirm no plotting code depends on implicit current axes or leaked global
-  style state.
-- Run `skill-maintenance` remediation review before activating a substantial
-  revision of this skill.
-- Hand manifest and activation wiring to `brain-agent-system`.
+- The figure regenerates from documented inputs with the narrowest command.
+- Physical dimensions and raster resolution match the contract.
+- Each format was opened at intended size and checked for clipping, overlap, missing glyphs, legend placement, masks, and matching scales across compared panels.
+- Plotted values, units, and interval definitions agree with the prepared data.
+- The `data-visualization` accessibility checks were applied when an encoding changed.
+
+Pass only when every delivered format was opened and showed no defect. Otherwise report the defect, or name each format that was not inspected.
 
 ## Output
 
-Provide the complete runnable plotting code, the generated figure files or
-their paths, the target dimensions and formats, and the validation command
-actually run. State any unverified journal requirement or rendering risk.
+Give the plotting source, the paths of the generated files, their dimensions and formats, the command that was run, what the inspection found, and the assumptions left open.
 
 ## References
 
-- `references/matplotlib-patterns.md` — load when implementing a new figure,
-  multi-panel layout, localized style, panel labels, or publication export.
-- `references/bibliography.md` — portable sources for Matplotlib behavior and
-  the vendored guide that informed this focused rewrite.
+- Plotting bars, lines with intervals, scatter, heatmaps, or time axes: `references/plot-patterns.md`
+- Plotting maps or gridded data with Cartopy, xarray, or GeoPandas: `references/maps-and-gridded-data.md`
+- Arranging panels, sharing legends or colour bars, setting typography, or fixing overlap: `references/layout-and-style.md`
+- Exporting a figure and inspecting the saved files: `references/export-and-review.md`
+- Tracing the API documentation behind a pattern: `references/bibliography.md`

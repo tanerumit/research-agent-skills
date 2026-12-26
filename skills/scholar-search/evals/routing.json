@@ -1,0 +1,18 @@
+[
+  {
+    "id": "direct",
+    "query": "Use scholar-search: find the most cited papers on managed aquifer recharge since 2018.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "What has been published in Nature Climate Change about heat-related mortality in the last three years? Open access only, please.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour",
+    "query": "Check refs.bib against my manuscript for missing DOIs, duplicates and undefined citation keys.",
+    "should_trigger": false,
+    "expected_skill": "citation-management"
+  }
+]

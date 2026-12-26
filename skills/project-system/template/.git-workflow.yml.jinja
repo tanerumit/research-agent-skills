@@ -1,0 +1,5 @@
+# Portable starting policy; adapt through git-workflow when the project needs more.
+mode: branch
+{% if board_view != 'none' %}trunk: main  # todo-board adoption needs an explicit trunk and worktree policy
+worktree_policy: concurrent
+{% endif %}auto_push: false

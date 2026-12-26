@@ -1,0 +1,10 @@
+linters: linters_with_defaults(
+    pipe_consistency_linter(pipe = "|>"),
+    implicit_assignment_linter(),
+    T_and_F_symbol_linter(),
+    undesirable_function_linter(
+      fun = c(setwd = NA, sapply = "use vapply() or purrr::map_*()")
+    )
+  )
+encoding: "UTF-8"
+exclusions: list("renv", "packrat", "inst/doc")

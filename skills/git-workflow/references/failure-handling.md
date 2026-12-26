@@ -1,22 +1,35 @@
 # Failure handling
 
-Load when an attempt produces no progress, partial progress, a failing check after a complete attempt, or a merge conflict. Core rule across all scenarios: never land incomplete or check-failing work on the trunk — commit `[WIP]` on a branch instead and push it for backup (a stopping-point WIP is work you don't want to lose — a backup-worthy case under **Landing: merge and push** in `SKILL.md`), and update DEVLOG.md if it exists.
+Load when work is partial, blocked, check-failing, or conflicting. Preserve recoverable work; never land incomplete or failing work on the trunk. Recovery does not expand authority: stash, reset, destructive cleanup, history rewriting, and publishing retain the gates in `SKILL.md`. Never stash, reset, or unstage changes to force a blocked merge through. Reconcile the existing authoritative task record or fallback DEVLOG.md when it carries resume state.
 
-## Scenario A — no meaningful progress (see Definitions in `SKILL.md`)
-- Do not create a commit or delete the branch.
-- Report what was attempted and why it produced no result. Update DEVLOG.md if it exists.
+## No meaningful progress
 
-## Scenario B — partial progress
-- Verify previously passing tests still pass before committing; do not commit regressions.
-- If the state is valid, create an intermediate `[WIP]` commit on a branch and push it for backup. Do not commit partial work to the trunk. Update DEVLOG.md.
+Do not create a commit or delete the branch. Report the attempts, evidence, blocker, and the decision needed to proceed.
 
-## Scenario C — check fails after a complete attempt
-- If the state is valid, commit `[WIP]` on a branch and push it for backup. Do not land on the trunk.
-- Report the failure clearly. Update DEVLOG.md.
+## Partial progress
+
+On an authorized feature branch, an explicit `save as it is` request may checkpoint coherent incomplete or check-failing task work when repository policy permits. Label `[WIP]` or equivalent honestly, including failed, interrupted, or unrun checks; it is not ready to land. Without that request, preserve work and use `testing-policy` to choose the next evidence. On trunk, keep incomplete or failing work uncommitted under the repository's gate; do not silently relocate it to a new branch. A checkpoint is local; a branch push needs explicit sharing or backup authority.
+
+## Check fails after a complete attempt
+
+Preserve the changes and report the failing command and result. Diagnose and repair before claiming readiness or landing. An explicit feature-branch `save as it is` may retain an honest local checkpoint under repo policy; it does not convert the failed gate into a pass.
+
+## Malformed injected Git config
+
+If Git reports a missing `GIT_CONFIG_VALUE_<n>` or related injected-config error, inspect the named `GIT_CONFIG_COUNT`, key, and value slot. Repair only the malformed slot or run the command in an environment that omits that specific invalid injection. Preserve unrelated injected entries and runtime controls; never blanket-clear the `GIT_CONFIG_*` family.
+
+## Gate interrupted by the environment
+
+A commit gate that is terminated — an out-of-memory kill, a runner timeout, a lost session — has reported no result. Separate it from a failure before acting: read the gate's output for a reported verdict, and treat truncation without one as an interruption. Verify the same surface in short-lived batches so each process exits and releases its resources, then retry the gate when the constraint eases. Record an interruption as unverified rather than as a pass, and resolve it by retrying rather than by disabling or bypassing the hook: a batched run supplies evidence, while the gate still decides.
+
+## Scratch repository captures the session
+
+Run Git in a scratch or fixture repository with `git -C <path>` and keep the session's working directory in the host repository. Hooks that locate their script through `git rev-parse --show-toplevel` resolve the scratch repository once the session sits inside it, so every hooked tool call fails, and the directory cannot be deleted while the shell holds it. Recovery needs the owner to remove the scratch repository from outside the session.
 
 ## Merge conflicts
-- Stop and resolve carefully; do not discard either side blindly. Report which files needed manual resolution.
 
-## Merge or checkout aborts with `fatal: stash failed`
-- Cause: a dirty working tree — often regenerated artifacts or concurrent background-tool writes (dashboards, status-command output, `.obsidian/` state) — that `merge.autoStash` or `git checkout` tried to auto-stash, and the stash failed (e.g. a lock held by the concurrent writer). The operation aborts cleanly: no merge or branch switch happened and the repo is intact.
-- Recover: inspect the dirty paths. Restore regenerated side-effects to their committed state — `git restore <path>` reverts your own command's output, not authored work — and commit or stash genuine changes. Then retry the merge/checkout. Do not force, and do not blindly `git stash` over a tracked-file lock.
+Inspect Git state before acting. Resolve carefully within the authorized task; do not discard either side blindly. Report files requiring manual resolution. If ownership or the intended resolution is unclear, preserve the conflict and request direction. Do not delete the branch or worktree.
+
+## Merge or checkout reports `fatal: stash failed`
+
+Do not assume an unchanged repository from the message alone. Inspect `git status`, the current branch and HEAD, merge/rebase state, and the stash list to determine what happened. An automatic stash or concurrent writer may have changed state before failure. Preserve unrelated work and any recovery entries. Disable automatic stashing for a retry; never discard generated or authored changes merely to make it succeed. Retry only after the blocking condition is understood and resolved within existing authority; otherwise report the exact paths and recovery decision needed.

@@ -1,0 +1,53 @@
+# Quarto YAML Defaults for Vignettes
+#
+# Starting front matter for a NEW Quarto vignette. Adapt `title`, `subtitle`,
+# `author`, and the `VignetteIndexEntry` per vignette. When revising an existing
+# vignette, its established project settings win; do not overwrite them with
+# this block.
+#
+# Package builds: the `vignette:` block registers the file with
+# `VignetteEngine{quarto::html}`, which needs `VignetteBuilder: quarto` and
+# `quarto` in `Suggests` in DESCRIPTION. That engine fixes its own HTML styling (no Bootstrap theme,
+# minimal, resources embedded) and ignores attempts to override it, so the
+# `format: html` styling below applies to a direct `quarto render` only; options
+# it does not fix, such as `toc`, still pass through. Check the current quarto R
+# package documentation if the engine's behaviour matters for a change.
+
+---
+title: "<Clear, descriptive title>"
+subtitle: "<Package name or domain context>"
+author: ""
+date: today
+vignette: >
+  %\VignetteIndexEntry{<Clear, descriptive title>}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: false
+    code-tools: true
+    code-copy: true
+    highlight-style: github
+    smooth-scroll: true
+    embed-resources: true
+execute:
+  eval: true
+  echo: true
+  message: false
+editor:
+  markdown:
+    wrap: sentence
+---
+
+# Hidden setup chunk (place immediately after YAML)
+#
+# ```{r}
+# #| label: setup-hidden
+# #| include: false
+# knitr::opts_chunk$set(comment = "#>")
+# ```

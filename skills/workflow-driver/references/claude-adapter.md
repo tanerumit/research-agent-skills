@@ -1,71 +1,21 @@
 # Claude Code adapter
 
-How Claude Code projects the runtime-neutral contract
-(`references/runtime-contract.md`). A run's own driver carries its gate copy
-and dispatch prompts; this reference only maps runtime capabilities.
+Load when a declared run uses Claude Code, after `runtime-contract.md`. This file adds only what is specific to Claude Code.
 
-## Capability projection
+## Dispatch
 
-| Capability | Claude Code mechanism |
-|---|---|
-| `spawn` | `Agent(subagent_type=R, model=M, …)` — the role name is `subagent_type`; the tier is enforced per call. |
-| `message` (agent continuation) | `SendMessage` to the same agent handle — context intact. On a `revise` verdict, continue the original builder with findings only; never re-dispatch fresh unless continuation fails (log the fallback). |
-| `wait` / barrier | The `Agent` tool return; `parallel` awaits all thunks before returning. |
-| `human_gate` | `AskUserQuestion` — structured picker; the run pauses until the user answers. |
-| `model_selection` | The `model` param on `Agent` — **enforced per call**. Honor the stage tier from the run spec, including any runtime-local override the project declares. |
-| `permissions` | Permission mode + settings allowlist + hooks (`PreToolUse`). Isolation is a real runtime control. |
-| `session_persistence` | The subagent thread persists across follow-ups within the run. |
-| `structured_output` | The `schema` option forces a StructuredOutput tool call; validation happens at the tool layer and the model retries on mismatch. |
+- Prefix a worker's visible label with its canonical role slug. A provider-file path alone does not activate a role, and a runtime refresh does not make a newly registered role spawnable in the current session; treat such a role as missing (the contract's role rule).
+- A call's model or effort field does not necessarily override a role pin or project policy; record what took effect (Operating Rule 3).
+- Continue a worker through the live follow-up surface while its handle is valid. Handles and transcripts can be lost across a session rollover, so plan on re-priming a replacement from the stage brief and file-backed state (Operating Rule 5).
+- Start a review or audit stage as a new agent briefed with the artifact and its criteria. A fork inherits the coordinator's whole conversation and a follow-up message continues the author's, so neither is the fresh context Operating Rule 2 requires.
 
-## Dispatch discipline
+## Long-running stage workers
 
-- **Keep the builder's handle** across the Audit loop so a `revise` continues the
-  same agent (contract: continuation, not re-dispatch).
-- **Prefix each spawned agent's `description` with its role name** (`role: task`;
-  `anon:` for the generic agent) so the progress line shows the acting persona.
-- **Match each subtask to the best-fit registered role** and set `subagent_type`
-  accordingly; use the generic agent only when no role's scope matches.
-- **A role activated during the session is not spawnable at once.** The
-  harness refreshes its agent list on its own schedule (about 40 minutes
-  after a `brain refresh --agent-system` in one observed run), so re-running
-  activation does not make `subagent_type` resolve. Bridge the gap with the
-  generic agent, its prompt opening with "read `<role file>` first and follow
-  its Scope, Rules, Verification, and Output as your operating contract", and
-  label it `<role> (via anon): <task>`; switch back to the named type once it
-  appears.
-- **One writer per artifact** even under `parallel`; favor parallel read-heavy
-  stages.
-- **Tracked waits only — and don't trust the wake.** When a spawn's brief has
-  it launch a long-running external (model run, build, full pipeline), the
-  brief must instruct it to block on completion via a harness-tracked
-  mechanism, preferring **foreground incremental polling within the turn**
-  (short poll commands every 1–2 min, useful work between polls) over
-  yield-and-wait: completion wakes to a yielded subagent can silently drop.
-  Yielding with only *untracked* watchers armed is always a stall.
-- **Resume-brief-on-yield.** A spawn may end a turn mid-run ONLY after writing
-  a current "Resume point" to its file-backed report: what is running, where
-  its log/exit code lands, and the exact next step. This is what lets a dead
-  agent be replaced by a fresh spawn at minutes of cost — transcripts are
-  ephemeral; the report is the durable state.
-- **Driver watchdog for supervised runs.** For any spawn supervising a run
-  longer than ~10 min, the driver arms an independent tracked watchdog in its
-  OWN session (poll a filesystem milestone of the run + the spawn's
-  report mtime for staleness, with a generous timeout) so a stalled or dead
-  spawn wakes the driver without depending on subagent notification delivery.
-  For runs over ~30 min, prefer the structural split: the DRIVER launches and
-  waits on the heavy run as its own tracked background task, and agents only
-  do bounded cognitive work (implement before, verify after).
-- **Agent handles are volatile across session rollovers.** After a context
-  summarization / session change, subagent transcripts may be unrecoverable
-  (`SendMessage` → "no transcript found") and pending wakes lost. Immediately
-  verify every in-flight agent (report mtime, process table) instead of
-  waiting for notifications that will never arrive; if the handle is dead,
-  spawn a continuation from the file-backed state.
+The coordinator owns a long deterministic run (`runtime-contract.md` § Compute stages). These two rules cover a worker that still has to yield while an external process runs.
 
-## Permissions
+- **Write the resume point before yielding.** A worker that may end its turn while an external process is still running first writes a current resume point to its file-backed report: the process identity, where its log and exit code land, and the exact next step. The coordinator states this in the worker's brief. Reason: when the handle or transcript is lost, that report is the only state a replacement can continue from.
+- **Watch supervised runs from the coordinator.** For a supervised run long enough that a stall would be costly, the coordinator watches the run itself — a filesystem milestone and the report's staleness, with a timeout — and does not rely on the worker's completion notification. Reason: a completion wake can be dropped silently; a recorded stall went undetected for 45 minutes.
 
-Claude enforces isolation through the permission mode, the settings allowlist, and
-`PreToolUse` hooks — these are genuine controls, so the fail-closed rule is
-normally satisfied without extra work. The neutral contract's fail-closed
-requirement still holds: if a required isolation cannot be enforced (e.g. a hook
-that should block an action is absent), pause for approval rather than proceeding.
+## Isolation
+
+Claude Code's enforcement mechanisms are the permission mode, the tool allowlist, and hooks. Prove the one a stage relies on before dispatch (Operating Rule 4). A worker's tools come from its role definition: a brief that says read-only removes no write tool, so read the role's tool list before relying on it. A worktree separates one worker's file writes from another's; it does not separate the Git stash, linked directories, or caches they share.

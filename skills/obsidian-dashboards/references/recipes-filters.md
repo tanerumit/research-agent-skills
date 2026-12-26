@@ -19,17 +19,19 @@ The link/HTML cell builders every block reuses live in `recipes-cells.md` § *Co
 Replaces `<br>`-stacked parallel columns. One column. One chip per related entity. All facets bundled inside the chip.
 
 ```js
-function chip(e, { isMissing, isExternal }) {
-  const icon = isMissing ? "🔴" : (isExternal ? "🔶" : "🟢");
-  const body = isMissing ? `<code>${e.name}</code>` : link("others/" + e.name + "/index.md", e.name);
-  const cond = !e.cond || e.cond === "always" ? "" : ` <span class="dashboard-chip-cond">${e.cond}</span>`;
-  const cls  = "dashboard-chip" + (isMissing ? " dashboard-chip--missing" : "");
-  return `<span class="${cls}">${icon} ${body}${cond}</span>`;
+const availableTargets = new Set(dv.pages('"others"').array().map(page => page.file.path));
+function chip(e) {
+  const path = "others/" + e.name + "/index.md";
+  const isMissing = !availableTargets.has(path);
+  const body = isMissing ? `🔴 <code>${esc(e.name)}</code>` : link(path, e.name);
+  const cond = !e.cond || e.cond === "always" ? "" : ` <span class="dashboard-chip-cond">${esc(e.cond)}</span>`;
+  const cls = "dashboard-chip" + (isMissing ? " dashboard-chip--missing" : "");
+  return `<span class="${cls}">${body}${cond}</span>`;
 }
 
 const rows = items.map(it => [
   link(it.file.path, it.file.name),
-  (it.entries || []).map(e => chip(e, { isMissing: false, isExternal: false })).join(" ")
+  (it.entries || []).map(e => chip(e)).join(" ")
     || '<em class="dashboard-chip-cond">none declared</em>',
 ]);
 
@@ -85,7 +87,7 @@ await dv.view("<sortable-path>", {
 
 ## Filter chip strip — shared (multiple tables on one page)
 
-Render the chip strip in its own dataviewjs block at the top of the page; each table subscribes via `eventChannel`. The strip writes to `window.__dashboardFilters[<channel>]` and dispatches a `dashboard-filter:<channel>` CustomEvent on `document`.
+Render the chip strip in its own dataviewjs block at the top of the page; each table subscribes via `eventChannel`. The strip writes to `window.__dashboardFilters[<channel>]` and dispatches a `dashboard-filter:<channel>` CustomEvent on `document`. Every strip on that channel subscribes too, so visible and accessible selection follows the tables in every open pane.
 
 The `dashboard` prefix is a per-vault choice, not a fixed API: pick one and use it on every page and in every subscribing view, since two prefixes in one vault means two filter states that never compose. (This brain's dashboards use `__brainFilters` / `brain-filter:`.)
 
@@ -96,31 +98,44 @@ for (const p of items) counts.set(p.theme, (counts.get(p.theme) || 0) + 1);
 const total = [...counts.values()].reduce((a, b) => a + b, 0);
 const sorted = [...counts.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0]));
 
-window.__dashboardFilters = window.__dashboardFilters || {};
-const initial = window.__dashboardFilters.theme || "";
-
+const channel = "theme";
+const eventName = `dashboard-filter:${channel}`;
+const filters = (window.__dashboardFilters ||= {});
 const strip = dv.container.createDiv({ cls: "dashboard-shared-filter" });
-strip.createEl("button", {
-  cls: "dashboard-chip-filter" + (initial === "" ? " is-active" : ""),
-  text: `All themes · ${total}`,
-  attr: { type: "button", "data-chip-value": "" },
-});
-for (const [label, c] of sorted) {
+
+function addChip(label, value) {
   strip.createEl("button", {
-    cls: "dashboard-chip-filter" + (initial === label ? " is-active" : ""),
-    text: `${label} · ${c}`,
-    attr: { type: "button", "data-chip-value": label },
+    cls: "dashboard-chip-filter",
+    text: label,
+    attr: { type: "button", "data-chip-value": value },
   });
 }
-strip.addEventListener("click", (e) => {
-  const btn = e.target.closest("button.dashboard-chip-filter");
-  if (!btn) return;
-  const v = btn.getAttribute("data-chip-value") || "";
-  window.__dashboardFilters.theme = v;
-  strip.querySelectorAll("button.dashboard-chip-filter").forEach(b => {
-    b.classList.toggle("is-active", (b.getAttribute("data-chip-value") || "") === v);
+addChip(`All themes · ${total}`, "");
+for (const [label, count] of sorted) addChip(`${label} · ${count}`, label);
+
+function showSelection(value) {
+  strip.querySelectorAll("button.dashboard-chip-filter").forEach(button => {
+    const active = button.getAttribute("data-chip-value") === value;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
   });
-  document.dispatchEvent(new CustomEvent("dashboard-filter:theme", { detail: { value: v } }));
+}
+showSelection(filters[channel] || "");
+
+// Follow the filter until a redraw replaces this block or the note closes.
+const life = new AbortController();
+document.addEventListener(eventName, event => {
+  if (strip.parentElement) showSelection(String(event.detail?.value ?? ""));
+  else life.abort("replaced");
+}, { signal: life.signal });
+dv.component.register(life.abort.bind(life));
+
+strip.addEventListener("click", event => {
+  const button = event.target.closest("button.dashboard-chip-filter");
+  if (!button || !strip.contains(button)) return;
+  const value = button.getAttribute("data-chip-value") || "";
+  filters[channel] = value;
+  document.dispatchEvent(new CustomEvent(eventName, { detail: { value } }));
 });
 ```
 
@@ -163,19 +178,19 @@ function applyFilter(want) {
 }
 applyFilter(window.__dashboardFilters && window.__dashboardFilters.theme);
 
-const handler = (ev) => {
-  if (!wrap.isConnected) {                                  // self-clean
-    document.removeEventListener("dashboard-filter:theme", handler);
-    return;
-  }
-  applyFilter(ev.detail && ev.detail.value);
-};
-document.addEventListener("dashboard-filter:theme", handler);
+const eventName = "dashboard-filter:theme";
+// Follow the filter until a redraw replaces this block or the note closes.
+const life = new AbortController();
+document.addEventListener(eventName, event => {
+  if (wrap.parentElement) applyFilter(event.detail?.value);
+  else life.abort("replaced");
+}, { signal: life.signal });
+dv.component.register(life.abort.bind(life));
 ```
 
 **When to use:** any page with two or more tables sharing a categorical dimension. The shared strip is a single source of truth — clicking once narrows everything.
 
-**Self-cleaning listeners are mandatory.** Dataview re-runs blocks on edit / index rebuild, leaving stale handlers attached to `document`. The `container.isConnected` check + `removeEventListener` guarantees the handler dies with its block.
+**When to stop listening.** Stop when a redraw replaces the block or the note closes, not when the block leaves the document. Obsidian also takes a page out of the document while another tab is in front, so a clean-up based on `isConnected`, or on watching `document.body`, leaves the page ignoring its filters once the reader returns. A redraw empties `dv.container` and runs the code again, so test `parentElement` on an element the block added directly to it: a redraw clears that, a background tab does not. Testing `dv.container` itself misses the redraw, because Dataview keeps that element, unless the block first replaced it with a box of its own (`dv.container = dv.container.createDiv()`). Closing the note unloads the block, which runs whatever was passed to `dv.component.register`. Dataview keeps that function through every redraw, so anything it refers to stays in memory until the note closes. Pass the bound `life.abort`, not a function written in the block, and give `abort` a plain reason, because the error it otherwise creates also holds on to the block. Manual table subscribers need the same clean-up.
 
 **Channel scope.** A channel can be **dashboard-local** (e.g. `roleTheme` — only this page subscribes) or **portfolio-shared** (e.g. `theme` — every dashboard subscribing to the same channel filters together). Use a shared channel when the same categorical dimension appears on multiple dashboards *and* a value-by-value match is meaningful across them (e.g. theme buckets). Use a dashboard-local channel when the values live in different namespaces (e.g. a role's pipeline-input enum vs a skill's source enum).
 
@@ -203,6 +218,15 @@ input.addEventListener("input", () => {
   window.__dashboardFilters.search = v;
   document.dispatchEvent(new CustomEvent("dashboard-filter:search", { detail: { value: v } }));
 });
+
+// Show a query that another pane or page sets, until a redraw replaces this block or the note closes.
+const life = new AbortController();
+document.addEventListener("dashboard-filter:search", event => {
+  if (!wrap.parentElement) return life.abort("replaced");
+  const v = event.detail?.value || "";
+  if (input.value !== v) input.value = v; // assigning an equal value would move the cursor
+}, { signal: life.signal });
+dv.component.register(life.abort.bind(life));
 ```
 
 Subscribing tables pass `searchChannel` to the sortable view. The view skips its own local `<input>` and listens to the shared one:

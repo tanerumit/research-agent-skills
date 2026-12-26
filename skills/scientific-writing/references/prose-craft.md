@@ -9,7 +9,7 @@ Separate structural thinking from sentence craft. Drafting finished sentences st
 1. **Outline in key points.** For each section, write the key points as short lines in C-C-C order — context lines first, content lines next, the conclusion line last. The introduction's key points follow the CARS moves. This is where the argument's logic is fixed and where the single-contribution check is cheapest to apply.
 2. **Convert to prose.** Turn each key-point cluster into full paragraphs — one point per paragraph, opened or resolved in a topic or concluding sentence. Only at this stage do topic/stress positioning, cohesion, and concision apply.
 
-Never ship the outline as bullet points in the manuscript. Bullets drop the logical connective tissue — the "because," "therefore," and "despite" that carry a scientific argument — and a reader cannot reconstruct the reasoning from a list.
+Convert working outlines to connected manuscript narrative so the "because," "therefore," and "despite" remain explicit. Preserve requested outlines, venue-required lists, structured abstracts, and other requested forms.
 
 ## Reader-expectation craft
 
@@ -31,7 +31,7 @@ Two paragraph-level properties complete the account [@williams-style](bibliograp
 - **Cohesion** — the old-to-new flow in which each sentence begins with established information and ends with new information, so the end of one sentence sets up the beginning of the next.
 - **Coherence** — a consistent string of topics across a paragraph's sentences, so the grammatical subjects do not shift randomly. A paragraph of individually clear sentences can still read as incoherent if its topic string wanders.
 
-Concision — cutting hedges, redundant pairs, and content-free metadiscourse — is the fourth pillar [@williams-style](bibliography.md#^williams-style). One point per paragraph, announced or resolved in a topic or concluding sentence, is simply C-C-C applied at paragraph scale [@mensh-2017](bibliography.md#^mensh-2017), reinforced by a coherent topic string [@williams-style](bibliography.md#^williams-style). Old-to-new flow is a shared commitment: the stress-position principle [@gopen-1990](bibliography.md#^gopen-1990) and the cohesion principle [@williams-style](bibliography.md#^williams-style) are the same idea at two levels of analysis.
+Concision removes redundant pairs, content-free metadiscourse, and hedges that add no meaning [@williams-style](bibliography.md#^williams-style). Preserve uncertainty, metric definitions, applicability, and conditions; smoother prose must not strengthen or redefine the claim. One point per paragraph, announced or resolved in a topic or concluding sentence, is C-C-C at paragraph scale [@mensh-2017](bibliography.md#^mensh-2017), reinforced by a coherent topic string [@williams-style](bibliography.md#^williams-style). Old-to-new flow connects the stress-position principle [@gopen-1990](bibliography.md#^gopen-1990) and paragraph cohesion [@williams-style](bibliography.md#^williams-style).
 
 ## Worked climate-water rewrite
 
@@ -43,9 +43,9 @@ The rewrite below shows topic/stress positioning, character-as-subject, and nomi
 
 **After** (characters as subjects, actions as verbs, the ranking criterion in the stress position):
 
-> We evaluated each adaptation portfolio across a wide range of climate futures and ranked the options by their robustness — how much of the exposure space each keeps acceptable — rather than by their optimality under a single projection.
+> We evaluated adaptation portfolios across a wide range of climate futures. Rather than optimizing for a single projection, we ranked the options by robustness.
 
-The topic position of the second sentence ("We evaluated each adaptation portfolio") is familiar from the setup; the stress position lands on the load-bearing new idea (robustness over optimality), which the reader is meant to carry forward. The next paragraph can then open on "robustness," holding the topic string.
+The first sentence makes the authors' action explicit. The second ends on the supplied ranking criterion, robustness, without inventing its definition. The next paragraph can open on "robustness," holding the topic string.
 
 ## Domain voice for climate-water manuscripts
 

@@ -12,11 +12,17 @@ A successful HydroMT command means the workflow produced files. It does not prov
 - Static maps have expected bounds, resolution, CRS, nodata, and value ranges.
 - Static geoms/tables contain expected IDs, joins, and required columns.
 - Forcing files have expected variable names, units, calendar, timezone, time range, and grid alignment.
-- Generated config points to existing relative paths from the engine run directory.
+- Resolve generated config paths by the actual engine's rules, including input/output anchors; check required inputs exist. Wflow resolves relative anchors from the TOML directory, not the shell cwd.
 - Plugin-specific components wrote the files expected by the engine.
 - Logs contain no ignored missing-data, CRS, nodata, or interpolation warnings.
 - A short model-engine smoke run succeeds before full or ensemble runs.
 - Baseline and scenario outputs are distinguishable by directory and metadata.
+
+## Checks by operation
+
+- **Build:** Trace one decision-relevant input through its catalog adapter and setup method into the reopened component. Choose a check that can detect a plausible wrong value. See the [catalog examples](data-catalog.md#validation).
+- **Update:** Compare the reopened baseline and scenario against the expected change and invariants in the [update checklist](build-update.md#update-checklist).
+- **Clip:** For a drainage model, check paths and contributing areas in the retained network. For Wflow, use the [connectivity check](wflow-model-building.md#projection).
 
 ## Debugging order
 
@@ -24,7 +30,7 @@ A successful HydroMT command means the workflow produced files. It does not prov
 2. Workflow YAML parses and calls the intended model/component methods.
 3. Region, CRS, resolution, and time period match the project contract.
 4. Generated model artifacts exist and have plausible dimensions and values.
-5. Engine config paths resolve from the actual run directory.
+5. Engine config paths resolve under its documented base/anchor rules; defer to the engine skill.
 6. Engine logs and outputs are inspected for runtime or scientific issues.
 
 Do not tune model parameters or interpret model outputs before catalog, workflow, spatial alignment, and forcing checks pass.

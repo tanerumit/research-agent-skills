@@ -1,0 +1,24 @@
+[
+  {
+    "id": "direct",
+    "query": "We are setting up a daily HBV-type model for a 2,000 km2 snow-influenced catchment, to be used later in climate stress tests. Plan the calibration: warm-up length, objective functions (KGE versus log-NSE or a combination), a differential split-sample test across wet and dry periods, and how to handle equifinality before anyone draws decision-support conclusions from its output.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "A consultant handed us a rainfall-runoff simulation of a river basin that they tuned against gauge records from 2000-2010. Before we trust it to estimate how flood risk changes in a warmer climate, what should we check about how well it reproduces observed river flows, whether its parameters are identifiable, and whether it will still behave sensibly outside the conditions it was tuned to? Give me a concrete review plan.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-hydro-indicators",
+    "query": "Our model has produced daily flows for a baseline period and five climate scenarios. The basin authority wants to know how ecologically relevant low-flow conditions would change. Choose the flow-regime indicators to report, for example 7Q10, Q95 and the duration of low-flow spells, justify the selection, and explain how the authority should interpret the scenario changes in them.",
+    "should_trigger": false,
+    "expected_skill": "hydro-indicators"
+  },
+  {
+    "id": "neighbour-time-series",
+    "query": "Before calibrating a rainfall-runoff model, I want to know whether the 1970-2020 daily discharge and rainfall records at the outlet gauge are stable over time. Test both series for monotonic trends while accounting for serial correlation, look for abrupt shifts that a land-use change in the 1990s might have caused, and separate the seasonal cycle from the longer-term behaviour. Give me the analysis plan and Python code.",
+    "should_trigger": false,
+    "expected_skill": "time-series"
+  }
+]

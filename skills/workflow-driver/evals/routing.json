@@ -1,0 +1,18 @@
+[
+  {
+    "id": "direct",
+    "query": "Resume the declared review-loop workflow run in dev/tasks/t071/run. Its status file marks the audit stage complete, but I revised the draft after that. Work out where the run has to restart, then dispatch the remaining stages to the agents the run spec names and stop at its human gate.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "Last week we wrote down a four-step plan for two agents: extract the evidence, draft the note, have a separate agent check the draft, then wait for my sign-off. The session died partway through. Pick it up from the progress file and outputs on disk, start whichever agents are still needed, and make sure the check is done by an agent that did not write the draft.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-snakemake",
+    "query": "My Snakemake workflow run stopped at the bias-correction rule after two of its five stages finished. Resume the run, and tell me which rules will rerun and why before anything is recomputed.",
+    "should_trigger": false,
+    "expected_skill": "snakemake"
+  }
+]

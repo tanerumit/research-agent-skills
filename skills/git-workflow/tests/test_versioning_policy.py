@@ -1,3 +1,4 @@
+# covers: skills/git-workflow/scripts/versioning_policy.py
 from __future__ import annotations
 
 import importlib.util
@@ -15,6 +16,21 @@ assert SPEC and SPEC.loader
 policy = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = policy
 SPEC.loader.exec_module(policy)
+
+
+@pytest.mark.parametrize("value", ["dev/", ["/dev"], ["../dev"], ["."], ["dev/*"],
+                                  ["C:/dev"], [".git"], [None], ["dev/../src"]])
+def test_primary_maintenance_rejects_unsafe_configuration(value):
+    with pytest.raises(policy.PolicyError, match="primary_maintenance_paths"):
+        policy.resolve_config({"mode": "slot", "primary_maintenance_paths": value})
+
+
+def test_primary_maintenance_configuration_is_opt_in():
+    assert policy.resolve_config({"mode": "slot"}).primary_maintenance_paths == ()
+    assert policy.resolve_config({"mode": "slot", "primary_maintenance_paths": ["dev/"]}).primary_maintenance_paths == ("dev",)
+    config = policy.resolve_config({"mode": "slot", "primary_maintenance_paths": ["dev/"],
+                                    "primary_maintenance_excludes": ["dev/scripts/"]})
+    assert config.primary_maintenance_excludes == ("dev/scripts",)
 
 
 def adapter(**overrides):
@@ -45,14 +61,33 @@ def configured(*, cadence="manual", adapters=None):
     )
 
 
-def test_absent_versioning_preserves_existing_lite_resolution():
+@pytest.mark.parametrize("trunk", ["main", "master", "release/stable"])
+def test_explicit_trunk_is_accepted_without_changing_mode_defaults(trunk):
+    assert policy.resolve_config({"mode": "slot", "trunk": trunk}) == policy.resolve_config({"mode": "slot"})
+
+
+@pytest.mark.parametrize("trunk", [None, "", " ", True, 4, [], {}])
+def test_explicit_trunk_requires_a_nonempty_string(trunk):
+    with pytest.raises(policy.PolicyError, match="trunk must be a non-empty string"):
+        policy.resolve_config({"trunk": trunk})
+
+
+def test_absent_versioning_uses_lite_defaults_without_backup_authority():
     resolved = policy.resolve_config({"mode": "lite"})
 
     assert resolved.mode == "lite"
-    assert resolved.auto_push is True
+    assert resolved.auto_push is False
     assert resolved.isolation_landing == "auto"
     assert resolved.worktree_policy == "concurrent"
     assert resolved.versioning is None
+
+
+@pytest.mark.parametrize("mode", [None, *policy.PRESETS, *policy.MODE_ALIASES])
+def test_backup_requires_explicit_opt_in_independent_of_mode(mode):
+    config = {} if mode is None else {"mode": mode}
+    assert policy.resolve_config(config).auto_push is False
+    assert policy.resolve_config({**config, "auto_push": True}).auto_push is True
+    assert policy.resolve_config({**config, "auto_push": False}).auto_push is False
 
 
 @pytest.mark.parametrize(
@@ -74,7 +109,7 @@ def test_retired_mode_and_toggles_fail_validation(config):
     [("lite", "trunk"), ("full", "branch")],
 )
 def test_legacy_aliases_resolve_identically_to_their_rung(alias, rung):
-    """The ladder must not move any existing repo's behavior."""
+    """Legacy names remain aliases of the corresponding current preset."""
     legacy = policy.resolve_config({"mode": alias})
     ladder = policy.resolve_config({"mode": rung})
 

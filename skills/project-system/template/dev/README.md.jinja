@@ -1,0 +1,84 @@
+# dev/
+
+Read this before adding project working documents or operating tracked tasks.
+Use the project's established conventions; `project-system` supplies placement and lifecycle guidance.
+
+Create a document only when the conversation, Git history, or an existing file cannot serve its reader.
+Create optional folders when first needed. Infer lifecycle from their purpose; state exceptions explicitly.
+
+| Path | Purpose |
+|---|---|
+| `reference/` | Current guidance for developers and agents, maintained in place and mapped by a topic index |
+| `templates/` | Reusable templates and usage instructions |
+| `records/decision-history/` | Selected historical rationale with stable cited identifiers |
+| `records/milestones/` | Accepted milestone evidence |
+| `records/validation/` | Selected measurements and verification evidence |
+| `records/migrations/` | Relocation maps and historical recovery pointers |
+| `scripts/` | Developer-only executables |
+{% if board_view != 'none' %}| `tasks/` | Board notes at `tasks/<id>/<id>-<slug>.md` with task-owned material; closed tasks under `tasks/_completed/` |
+| `{{ 'TODO.base' if board_view == 'obsidian' else 'TODO.md' }}` | Generated board view, created after adoption |
+{% endif %}
+
+Task-owned reviews, plans and snapshots stay with the task. At closure, promote effective guidance to
+its reference owner, unresolved work to follow-up tasks, and selected durable evidence to its record
+home. Historical acceptance does not establish current authority or runtime adoption.
+
+Task-owned disposable scratch belongs in `dev/tasks/<id>/.tmp/`; work without a task uses
+the rotating `.tmp/job/` (`project-system`'s `job.py start`). Preserve configured tool-state locations.
+Generated results belong in `output/`.
+Keep required evidence until its retention obligation is satisfied; ignored files are not deletion authority.
+
+{% if brain_activation %}## Agent activation
+
+Only `.agent-system/agent-manifest.yml` is tracked; runtime projections are regenerated after each clone.
+Machine setup is canonical in `infrastructure:docs/machine-setup.md` (§2 clone and roots, §6 Pixi
+environment, §7 shell shim). Before activating, confirm in a fresh PowerShell:
+
+```powershell
+$env:BRAIN_ROOT; $env:BRAIN_INFRA_ROOT    # both set, persisted as user variables
+Get-Command brain                         # shim from the profile; it needs both roots
+git config core.hooksPath                 # project Git hooks, if this project uses them
+```
+
+Then activate and check wiring:
+
+```powershell
+brain refresh --agent-system --project .
+brain status --agent-system --project . --detail
+```
+
+Status verifies wiring, not runtime behavior. Confirm skill discovery and hook execution in a fresh
+agent session for each runtime you use.
+
+{% endif %}## Work and handoff
+
+Small work fully explained by its diff and Git history needs no task artifact.
+Track work when its progress, unresolved decisions, or handoff must remain visible beyond the session.
+Several steps, agents, or languages alone do not require a board item.
+Reuse an existing task record for objective, current state, validation, blockers, and next action.
+
+{% if board_view != 'none' %}## Board
+
+{% set todo = ('pixi run todo' if uses_pixi else 'python dev/scripts/todo.py') if brain_activation else 'python -m todoboard' -%}
+{% if brain_activation %}Activation does not install a bare `todoboard` executable; `{{ todo }}` runs the activated skill's CLI.
+{% else %}Activation does not install a bare `todoboard` executable; run `python -m todoboard` with the `todo-board` skill directory on the Python import path, or use a documented host wrapper.
+{% endif %}
+The board starts unadopted. Adopt it once, from the repository root on the trunk:
+
+1. Commit the scaffold on `main`, including the empty `dev/tasks/` and `.git-workflow.yml`. Adoption needs that file's explicit `trunk` and `worktree_policy`; change `trunk` first if the trunk has another name.
+2. Run `{{ todo }} adopt` and save its inventory to a scratch file such as `.tmp/board-adoption.txt`. It must report `next_sequence: 1`.
+3. Run `{{ todo }} adopt --apply --reason "New project board" --evidence .tmp/board-adoption.txt`.
+4. Run `{{ todo }} {{ 'render --base' if board_view == 'obsidian' else 'render' }}` to create `dev/{{ 'TODO.base' if board_view == 'obsidian' else 'TODO.md' }}`.
+5. Commit `dev/tasks/.board.yml` and the view. The first task is `t001`.
+
+After adoption, use the `todo-board` skill for capture, states, views and closure. Follow `git-workflow` and project policy for commits and landing.
+{% else %}No board was selected at setup. Introduce one only when durable task coordination needs it.
+{% endif %}
+
+## Exceptions
+
+Record departures from the chosen layout here when their owner or retention would otherwise be unclear.
+
+| Path | Owner | Retention | Reason |
+|---|---|---|---|
+| _none_ | | | |

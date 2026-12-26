@@ -142,7 +142,7 @@ Choose shape based on what it represents—or use no shape at all:
 | Abstract state, context | overlapping `ellipse` | Fuzzy, cloud-like |
 | Hierarchy node | lines + text (no boxes) | Structure through lines |
 
-**Rule**: Default to no container. Add shapes only when they carry meaning. Aim for <30% of text elements to be inside containers.
+**Rule**: Use containers for meaningful entities or grouping; omit decorative boxes. Consistent shapes suit equivalent roles. There is no container quota.
 
 ---
 
@@ -196,7 +196,7 @@ For clean, professional diagrams:
 - `strokeWidth: 3` — Bold. Use sparingly for emphasis (main flow line, key connections).
 
 ### Opacity
-**Always use `opacity: 100` for all elements.** Use color, size, and stroke width to create hierarchy instead of transparency.
+**Default to `opacity: 100`.** Transparency may express overlap or context when intentional; verify contrast against the actual background.
 
 ### Small Markers Instead of Shapes
 Instead of full shapes, use small dots (10-20px ellipses) as:
@@ -228,7 +228,7 @@ Position alone doesn't show relationships. If A relates to B, there must be an a
 
 ## Text Rules
 
-**CRITICAL**: The JSON `text` property contains ONLY readable words.
+**Rule:** the JSON `text` property contains only readable words.
 
 ```json
 {
@@ -251,8 +251,7 @@ Aim for **2–3 words per line** in shape labels. Embed `\n` directly in the `te
 }
 ```
 
-Break lines between words, not inside words. If a label only fits by splitting a
-word, widen the container, lower the font size, or add another line.
+Break lines between words, not inside words. If a label only fits by splitting a word, widen the container, lower the font size, or add another line.
 
 For multi-line bound text to vertically centre inside its container, set the text element's `height` to the actual rendered text height and its `y` so the centre matches the box centre:
 

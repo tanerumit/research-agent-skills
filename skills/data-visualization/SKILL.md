@@ -1,11 +1,17 @@
 ---
 name: data-visualization
 description: >
-  Use when picking chart form, palette, tables, narrative, or accessibility
-  for static journal figures. Trigger when chart type, palette, viridis,
-  CVD, proportional ink, or table design appear. Invoke when chartjunk or
-  redundant coding appear. Not plotting code (python-plotting, ggplot2).
-theme: visualization
+  Use when designing or reviewing an analytical figure, map, or table:
+  choosing the chart form, axes and scales, colour and class breaks, how
+  uncertainty and ensemble spread are shown, labels, and accessibility.
+  Trigger for hydrographs, flow duration curves, climate-change signals,
+  scenario comparisons, stress-test response surfaces, any figure with a band
+  or error bar, and map figures: study-area and basin maps, choropleths,
+  projection choice, scale bar, north arrow, locator inset, graticule,
+  hillshade, or elevation tint. Not plotting code (python-plotting, ggplot2,
+  plotly), spatial data handling (python-geospatial), dashboard layout
+  (analytical-dashboards), or generic chart styling (dataviz, Claude only).
+theme: visual-design
 version: v0.2.0
 ---
 
@@ -13,99 +19,60 @@ version: v0.2.0
 
 ## Scope
 
-Design-layer rules for static data figures targeted at journal articles and technical reports: which chart form fits the analytical question, which palette to pick and why, how to keep the figure honest about magnitudes and accessible to colour-vision-deficient readers, and when a table is the better artefact. Apply during figure design or revision, alongside whatever toolkit produces the rendered output.
+Design decisions for a figure, map, or table that carries data: what it should show and how it should encode it. The decisions hold for any toolkit and for static and interactive output.
 
 ## Non-Goals
 
-- Use `python-plotting` for Matplotlib and Seaborn figure mechanics: construction, multi-panel composition, physical sizing, typography, and export.
-- Use `ggplot2` for R-specific syntax, geoms, scales, themes, faceting, and `ggsave()`.
-- Use `seaborn` or `plotly` for their respective Python plotting APIs; this skill stays toolkit-agnostic on rendering.
-- Use `frontend-design` or `obsidian-dashboards` for interactive web charts and vault dashboards.
-- Use `excalidraw`, `markdown-mermaid-writing`, or `scientific-schematics` for architecture, system, or concept diagrams — not data-driven charts.
-- Use `infographics` for AI-image-generated explanatory visuals not driven by a dataset.
-- Use `cartographic-figures` for map projections, map furniture, layer hierarchy, and terrain representation. This skill still owns the palette, class-break, and accessibility decisions a map's quantitative layers depend on.
+- Writing the plot: `python-plotting`, `ggplot2`, or the vendored `plotly`. They also own physical size, typography, and export.
+- Reprojection, masking, nodata, and file formats: `python-geospatial`. Executing a map layout in QGIS: `qgis`. Map design itself is covered here.
+- Dashboard structure and controls: `analytical-dashboards`. Page layout and interaction: the `frontend-designer` role.
+- Generic chart styling, such as business charts, stat tiles and brand palettes: the `dataviz` skill bundled with Claude Code. Scientific figures and maps stay here. Other runtimes have no `dataviz`; use this skill there.
+- Diagrams that are not driven by a dataset: `diagram-design`.
+- What a climate ensemble or scenario means scientifically: `climate-projections`. This skill covers how to draw it without overstating it.
 
-## Operating Rules
+## Rules
 
-Each rule fires on an observable trigger and has an observable correct state. Source-backed claims cite into `references/bibliography.md`; the full reasoning lives in the backing wiki article and in `references/`.
+1. **Write the message first.** One sentence naming the comparison the figure makes and who reads it. If that sentence cannot be written, the figure is not ready to design.
+2. **Lengths and areas are honest.** Bars and filled areas start at zero. A dot, line, or scatter plot may restrict its axis to the data range.
+3. **Colour never carries information alone.** Pair it with position, shape, line type, or a direct label.
+4. **Every band, bar, and whisker is named.** The caption says what the spread is, which statistic and level, and how many members or samples. An ensemble range is not a confidence interval.
+5. **Panels meant to be compared share their scales.** Say so when they do not.
+6. **Missing data is shown as missing.** Leave gaps in lines and mark masked cells; do not interpolate across them silently. When a dataset lacks a variable, leave out the figures and tables that need it. Never fill them from another dataset unless the label says so: a reader comparing sources takes every panel as a property of the dataset it names.
+7. **Check the figure as rendered,** at its intended size.
 
-1. **Pick chart form by the analytical question, not by the data type.** Decide first which question the figure answers — deviation, ranking, distribution, change over time, magnitude, part-to-whole, correlation, flow, spatial — then pick the chart form, constrained by the channel-effectiveness ranking ([@ft-visual-vocabulary](references/bibliography.md#^ft-visual-vocabulary); [@wilke-2019](references/bibliography.md#^wilke-2019)). Reject "I have two continuous variables, therefore scatter plot" reasoning. Load `references/chart-form-decision-tree.md` when the chart form is not already settled.
+## Procedure
 
-2. **Encode the most important quantity in the most accurate available channel.** Position along a common scale beats position on non-aligned scales beats length beats angle beats area beats luminance and colour saturation ([@cleveland-mcgill-1984](references/bibliography.md#^cleveland-mcgill-1984); [@munzner-2014](references/bibliography.md#^munzner-2014)). Use bar plots or dot plots for magnitude comparison across categories; use scatter plots for two-quantitative-variable relationships; reserve area, angle, and colour-as-magnitude for cases where precision is secondary or the encoding is structurally forced.
+For a new figure, follow every step. For a revision or a review, do the affected steps.
 
-3. **Anchor length and area encodings at a meaningful baseline; do not blanket-anchor position-only encodings.** When the primary encoding is length or area (bar plot, stacked bar, area chart), set the baseline to zero on linear scales and to one on logarithmic scales — non-zero baselines distort magnitude under the proportional-ink rule ([@wilke-2019](references/bibliography.md#^wilke-2019); [@tufte-2001](references/bibliography.md#^tufte-2001)). When the primary encoding is position only (dot plot, scatter, line), no zero-baseline requirement applies; restrict the axis to the data range where it aids comparison [@healy-2018](references/bibliography.md#^healy-2018). Reject the "never truncate the y-axis" shortcut as wrong; the rule is encoding-conditional, not axis-conditional.
-
-4. **Match palette class to the data structure.** Use sequential palettes for ordered or quantitative data (Viridis family, Cividis, ColorBrewer Blues, Crameri batlow), diverging palettes for data with a meaningful midpoint (ColorBrewer RdBu / PiYG, Crameri vik / roma), and qualitative palettes for unordered categorical data (ColorBrewer Dark2 / Set1, Okabe–Ito 8-colour) ([@wilke-2019](references/bibliography.md#^wilke-2019); [@brewer-harrower-colorbrewer-2.0](references/bibliography.md#^brewer-harrower-colorbrewer-2-0); [@crameri-2020](references/bibliography.md#^crameri-2020)). Load `references/palette-decision-tree.md` to pick within a class.
-
-5. **Choose class breaks from the data's distribution; do not default to equal interval.** Whenever a quantitative variable is binned — choropleth classes, a stepped colourbar, a binned heatmap or scatter — check how the area or count actually divides before accepting evenly spaced breaks. Equal interval is the right default for a roughly uniform variable and the wrong one for a skewed one, where it concentrates most of the data in one class and leaves others empty; the map or chart then renders as one flat colour and the palette does no work ([@mgimond-statistical-maps](references/bibliography.md#^mgimond-statistical-maps); [@gisgeography-classification](references/bibliography.md#^gisgeography-classification)). Measure the largest class's share and switch to quantile or geometric-interval breaks when it exceeds roughly 40%. Snap the chosen breaks to readable values so the legend still carries numbers a reader can use. Load `references/class-breaks.md` when picking or defending a method.
-
-6. **Reject rainbow and jet palettes for quantitative data.** Rainbow and jet are non-monotonic in lightness, create artificial banding, break under red–green CVD, and collapse to noise in greyscale ([@crameri-2020](references/bibliography.md#^crameri-2020); [@wilke-2019](references/bibliography.md#^wilke-2019)). Verify any quantitative palette passes three tests — perceptual uniformity, perceptual order, and greyscale-degradability — before shipping. Treat the label "perceptually improved rainbow" (e.g. Turbo) as failing perceptual uniformity even when perceptual order holds [@crameri-2020](references/bibliography.md#^crameri-2020).
-
-7. **Encode redundantly; never let colour carry information alone.** Pair colour with shape, line type, position, or direct labels for every categorical encoding the reader must extract ([@wong-2011](references/bibliography.md#^wong-2011); [@wilke-2019](references/bibliography.md#^wilke-2019)). Verify under CVD simulation and greyscale conversion before declaring the figure done. WCAG 2.2 SC 1.4.1 (Use of Color, Level A) is the normative form for web-published figures and transfers to print by analogy; SC 1.4.11 (Non-text Contrast, Level AA) requires a 3:1 contrast ratio for graphical objects required to understand the content [@wcag-2.2](references/bibliography.md#^wcag-2-2). Load `references/accessibility-checklist.md` when restyling for accessibility or when CVD-safety is in question.
-
-8. **Prefer Okabe–Ito for ≤ 8 categorical colours; switch to direct labelling beyond eight categories.** Okabe–Ito is the CVD-safe default for categorical encodings up to eight levels ([@wong-2011](references/bibliography.md#^wong-2011); [@wilke-2019](references/bibliography.md#^wilke-2019)). Stop asking colour to do more work than it can — when more than eight categories must be distinguished, label them directly rather than extending the palette.
-
-9. **State the figure's single message in one sentence before designing it.** Name the comparison the figure makes and the audience it addresses; drop data dimensions tangential to that message even when they are available to plot ([@rougier-2014](references/bibliography.md#^rougier-2014); [@cairo-2016](references/bibliography.md#^cairo-2016); [@wilke-2019](references/bibliography.md#^wilke-2019)). Use direct labels, callouts, and explanatory captions to carry the message — captions name what is plotted, what the comparison is, and where to look ([@rougier-2014](references/bibliography.md#^rougier-2014); [@wilke-2019](references/bibliography.md#^wilke-2019)).
-
-10. **Reject 3D except for actual 3D objects in interactive or rotating media.** 3D pies, 3D bars, isometric columns, and 3D perspective scatter plots distort encodings because the non-invertible 2D projection breaks the channel-effectiveness ranking ([@wilke-2019](references/bibliography.md#^wilke-2019); [@healy-2018](references/bibliography.md#^healy-2018); [@rougier-2014](references/bibliography.md#^rougier-2014)). Use small multiples (faceted panels) instead of 3D for adding a third variable.
-
-11. **Erase decorative ink that does not encode data; preserve structural ink.** Remove chartjunk — heavy gridlines, redundant legends, ornamental frames, gradient backgrounds, drop shadows — without crossing into doctrinaire data-ink maximalism ([@tufte-2001](references/bibliography.md#^tufte-2001); [@wilke-2019](references/bibliography.md#^wilke-2019)). The empirical evidence (Bateman, Borgo, Anderson via ([@healy-2018](references/bibliography.md#^healy-2018); [@wilke-2019](references/bibliography.md#^wilke-2019))) contradicts the maximalist position for memorability and box-plot interpretability; apply Wilke's "within reason" caveat. The operational rule is "erase ink that does not encode data," not "maximise the data-ink ratio."
-
-12. **Pick a table over a chart when the reader's task is lookup, audit, or precise reading of a small number of entries.** Pick a chart when the task is shape, trend, comparison across many, or distributional reading ([@few-2012](references/bibliography.md#^few-2012); [@wilke-2019](references/bibliography.md#^wilke-2019)). When both precise values and visual comparison matter, ship a chart in the body and the values in a table or supplement. Load `references/table-design.md` when authoring or revising a table.
-
-13. **Verify the figure against the operational checklist before declaring it done.** Step through the eleven-point checklist in `references/operational-checklist.md` for any figure intended for publication. A figure ships only when every applicable item answers yes.
-
-## Workflow
-
-1. **State the message and audience.** Write one sentence naming the comparison the figure makes and who reads it. If this sentence cannot be written, stop — the figure is premature.
-2. **Pick the chart form from the question.** Use `references/chart-form-decision-tree.md` to map the analytical question to a chart form. Apply rule 2 (channel-effectiveness ranking) as tiebreaker when more than one form fits.
-3. **Pick the palette class and palette.** Use `references/palette-decision-tree.md`. Apply rule 6 (perceptual-uniformity, perceptual-order, greyscale-degradability tests) before committing, and rule 5 when the encoding is binned.
-4. **Apply baseline, redundant-coding, and chartjunk rules.** Run rules 3, 7, 8, 10, 11 against the draft. Fix violations at the source rather than annotating them.
-5. **Decide table-vs-chart at this point, not later.** Apply rule 12; reach for `references/table-design.md` if the answer is "table."
-6. **Run the operational checklist.** `references/operational-checklist.md`; fix any "no" answers before handoff.
-
-## Verification
-
-Before declaring a figure done, verify each item below. **Success:** every applicable item passes and the figure is ready for handoff to the rendering toolkit. **Failure:** any item fails — fix at the source rather than annotate. **Residual risk:** items 1, 5, and 6 are the most common silent failures; re-check them after every restyling pass.
-
-- Check that the message sentence from workflow step 1 matches what the figure visibly says.
-- Verify the chart form answers the analytical question and beats alternatives on the channel-effectiveness ranking.
-- Check the palette class matches the data structure (sequential / diverging / qualitative).
-- For a binned encoding, check the largest class holds under ~40% of the data and no class is empty.
-- Verify the palette passes the three tests: perceptual uniformity, perceptual order, greyscale-degradability.
-- Check colour is redundantly coded with shape, line type, or direct labels for every information-carrying categorical encoding.
-- Verify length and area encodings sit on a zero (linear) or one (log) baseline; check position-only encodings use the axis range that aids comparison.
-- Reject any 3D effect that does not represent an actual 3D object.
-- Remove decorative ink; keep axes, gridlines used for comparison, and structural separators.
-- Verify a caption names what is plotted, what the comparison is, and where to look.
-- Check the figure survives CVD simulation and greyscale conversion.
-
-When restyling a figure, name which rules drove which edits so the rationale is auditable. Hand off to `skill-maintenance` for benchmark and score review when this skill itself is revised.
+1. **Message and reader.** Write the sentence from rule 1. Drop variables that do not serve it.
+2. **Table or figure.** Use a table when the reader looks up or audits exact values; a figure for shape, trend, or comparison across many values. When both matter, put the figure in the body and the values in a table or supplement.
+3. **Chart form.** Choose from the question the figure answers, not from the data types. Put the most important quantity on position along a common scale. Load `references/chart-forms.md`, which includes the standard figures for hydrology, climate, and stress testing. When the figure is a map, load `references/maps.md` and follow its procedure for projection, layers, and furniture; add `references/terrain.md` for elevation or hillshade.
+4. **Axes and scales.**
+   - Use a log axis for quantities that span orders of magnitude, such as streamflow when low flows matter. State the transform on the axis.
+   - Express change against a named baseline, with the period and the units (absolute or percent).
+   - Prefer small multiples with shared axes to a second y-axis or a third dimension.
+5. **Colour.** Match the palette class to the data: sequential for ordered values, diverging around a meaningful midpoint, qualitative for unordered categories. For binned colour, choose the breaks deliberately. Load `references/colour-and-classes.md`.
+6. **Uncertainty and spread.** Decide what kind of spread is shown and which form shows it. Load `references/uncertainty-and-ensembles.md` whenever a figure has a band, an error bar, a box, or several scenarios or ensemble members.
+7. **Labels and caption.**
+   - Label series directly where the layout allows, instead of a legend.
+   - State units on the axes.
+   - The caption names what is plotted, the comparison, the data's period and source, and any qualification needed to read it correctly.
+   - Remove ink that encodes nothing: heavy gridlines, frames, shadows, gradients. Keep axes and the gridlines a reader needs for comparison.
+8. **Review.** Load `references/tables-and-review.md` for the review list and for table design.
 
 ## Output
 
-For each figure-design decision or revision, deliver:
+Give the design decisions and the reason for any that are not obvious: the form, the scales, the palette and breaks, and how spread is shown. Hand the decisions to the plotting skill; do not write plotting code here. For a review, list findings by figure with the fix, and say which checks were done on the rendered figure and which only on its source.
 
-1. The chart-form choice with the analytical question it answers.
-2. The palette choice with the palette class and the three-test verification result.
-3. The accessibility check outcome (CVD simulation pass, greyscale pass, redundant-coding present).
-4. A short rationale for non-obvious choices (form selection between adjacent options, palette substitution, table-instead-of-chart calls). Cite the rule number and the source key.
-5. When pairing with a rendering skill (`ggplot2`, `python-plotting`), hand off the design decisions; do not produce plotting code from this skill.
+Use `assets/figure-spec.yml` only when a figure's decisions need a separate record that someone will review.
 
 ## References
 
-- `references/chart-form-decision-tree.md` — analytical-question-to-chart-form map; the channel-effectiveness ranking (Cleveland–McGill / Munzner) as the cross-cutting tiebreaker for rules 1, 2, 3, 10. Load when starting a new figure or when more than one chart form fits the question.
-- `references/palette-decision-tree.md` — sequential / diverging / qualitative selection; perceptual-uniformity, perceptual-order, and greyscale-degradability tests; named palettes (Viridis family, Cividis, Okabe–Ito, ColorBrewer, Scientific Colour Maps). Load when picking or replacing a palette, or when assessing rule 4 or rule 6.
-- `references/class-breaks.md` — classification methods, the largest-class diagnostic, readable-break snapping, class count, and area weighting for spatial data. Load when assessing rule 5 or choosing a binning method.
-- `references/accessibility-checklist.md` — CVD prevalence, redundant-coding patterns, WCAG 2.2 SC 1.4.1 and SC 1.4.11 mapping to chart artefacts, element-size caveats. Load when restyling for accessibility, when reviewing rule 7 or rule 8, or when the figure must clear an accessibility gate.
-- `references/table-design.md` — when to choose a table over a chart, and the Few + Wilke convergent table-design rules (no vertical lines, no internal horizontal lines, right-aligned numbers, captions above, sort by comparison). Load when authoring or revising a table or assessing rule 12.
-- `references/operational-checklist.md` — eleven-point pre-ship checklist synthesising rules 1–12 with Rougier's "Ten Simple Rules" backbone. Load when running rule 13 (figure verification before handoff).
-- `references/bibliography.md` — APA 7 entries plus portable URLs for every `[@key]` used in this skill and sibling references. Load when resolving a citation for a report's reference list or when this skill is used outside the brain.
-
-## Related skills
-
-- `python-plotting` — Python Matplotlib and Seaborn figure mechanics, sizing, and export. Loadable as a peer; cite this skill for the design decision, that one for the rendering.
-- `ggplot2` — R-specific syntax and mechanics. Loadable as a peer; defer R-specific palette and theme functions to ggplot2 and cite this skill for the toolkit-agnostic rationale.
-- `seaborn`, `plotly` (vendored) — Python statistical and interactive plotting mechanics.
-- `tutorial-authoring` — when the figure is part of a tutorial.
-- `quarto` — Quarto document mechanics around the figure (chunk labels, `fig-cap`, cross-references).
+- Choosing a chart form, a baseline or the treatment of missing data, or drawing a standard hydrology, climate, or stress-test figure: `references/chart-forms.md`
+- Choosing colours for climate variables, scenarios or categories, or class breaks for binned colour: `references/colour-and-classes.md`
+- Showing a band, error bar, box, ensemble or set of scenarios, or captioning its spread: `references/uncertainty-and-ensembles.md`
+- Designing a map: `references/maps.md`
+- Showing elevation or hillshade: `references/terrain.md`
+- Designing a table, or reviewing a finished figure: `references/tables-and-review.md`
+- Tracing a source behind the guidance: `references/bibliography.md`
+- Keeping a separate record of one figure's decisions: `assets/figure-spec.yml`

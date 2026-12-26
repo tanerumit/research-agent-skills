@@ -1,0 +1,9 @@
+# Provider-neutral project activation source for Claude and Codex.
+# Keep provider directories as generated adapters.
+roles: []
+skills:
+  - agent-system
+  - project-instructions
+  - project-system
+{% if board_view != 'none' %}  - todo-board
+{% endif %}

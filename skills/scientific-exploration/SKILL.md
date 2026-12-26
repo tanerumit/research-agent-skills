@@ -4,104 +4,60 @@ description: >
   Use when opening a research space, generating unconventional directions, or
   connecting ideas across disciplines. Trigger when challenging framing
   assumptions, identifying research opportunities, or escaping a scientific
-  creative block. Invoke for early-stage exploration before observations or
-  data support a specific hypothesis. Not for literature searching,
-  exploratory data analysis, product scoping, or evaluating an existing claim.
+  creative block. Invoke for early exploration or reframing after surprising
+  results. Not for turning an observation into testable explanations
+  (`hypothesis-generation`), literature searching (`literature-review`),
+  evaluating an existing claim (`claim-evaluation`), exploratory data analysis,
+  or product scoping (`design-exploration`).
 theme: research
-version: v0.1.0
+version: v0.1.1
 ---
 
 # Scientific exploration
 
 ## Scope
 
-Expand and structure possible research directions before committing to a
-specific hypothesis or study. This skill supports divergent scientific
-reasoning, cross-domain connection-making, assumption reversal, and early
-methodological imagination while keeping speculation visibly separate from
-established evidence.
-
-**Role/skill boundary:** this skill supplies reusable ideation methods. A
-researcher role owns a bounded literature map, proposal direction, or other
-research deliverable that may use those methods.
+Open up and structure possible research directions before committing to a hypothesis or a study, or reopen a project after a surprising result or a changed constraint. The output is a short set of distinct, checked directions, each with a next step. The method applies to any field; one reference covers where openings arise in hydrology, climate adaptation, and decision making under uncertainty.
 
 ## Non-Goals
 
-- Use `hypothesis-generation` when observations, preliminary data, or a defined
-  phenomenon must become testable mechanisms and predictions.
-- Use `claim-evaluation` when an existing claim, study, protocol, or evidence
-  base needs critical evaluation.
-- Use a literature-review capability when the task requires finding or mapping
-  current scholarship rather than generating possibilities.
-- Use `design-scoping` for products, software, workflows, or capabilities rather
-  than scientific questions.
-- Use exploratory data-analysis methods when the primary object is a dataset.
+- An observation or defined phenomenon that needs rival explanations and tests: `hypothesis-generation`. Hand it the phenomenon, the candidate directions, where the evidence came from, and the open assumptions.
+- Judging an existing claim, study, or protocol: `claim-evaluation`.
+- A logged search or a review with a method: `literature-review`. This skill does only the quick prior-work lookup in step 5.
+- Products, software, workflows, or capabilities: `design-exploration`.
+- A dataset as the object of study: exploratory data analysis.
 
-## Operating Rules
+## Rules
 
-- Separate divergence from evaluation. Generate a varied option set before
-  applying feasibility, evidence, or resource filters.
-- Label analogies, conjectures, and speculative mechanisms explicitly; creative
-  usefulness does not make them established facts.
-- Vary the transformation, not merely the wording: reverse assumptions, shift
-  scale, change constraints, import mechanisms, or recombine dimensions.
-- Preserve the researcher's constraints and domain knowledge while questioning
-  whether each constraint is physical, ethical, evidentiary, or conventional.
-- Prefer several meaningfully different directions over many cosmetic variants
-  of one idea.
-- Record provenance when an idea depends on a known method, theory, dataset, or
-  result. Mark items that require literature verification.
-- Apply only a light triage at the end. Detailed validity, bias, statistics, and
-  evidence assessment belong to `claim-evaluation`.
+1. **Generate before filtering.** Produce a varied set before applying feasibility, evidence, or resource filters. Filtering early suppresses the directions worth finding.
+2. **Vary the transformation, not the wording.** Several directions that differ in mechanism, scale, method, or framing beat many variants of one idea.
+3. **Classify each constraint.** Physical, ethical, and evidentiary constraints hold. Resource, institutional, and conventional constraints are open to question. Never relax an ethical or safety constraint as a creativity exercise.
+4. **Label what is speculation.** Keep established knowledge, inference, analogy, and conjecture distinguishable. An analogy proposes a candidate; it does not show the candidate works.
+5. **Novelty is proposed until checked.** An idea that seems original is not verified as new. State what was searched, and when.
+6. **Rank directions to investigate, not explanations to believe.** A priority reflects what would be learned and at what cost, not the probability that an idea is true.
 
-## Workflow
+## Procedure
 
-1. **Frame the exploration.** State the research object, intended use, current
-   understanding, hard constraints, provisional constraints, and what kinds of
-   novelty would be useful.
-2. **Expose assumptions.** List the conceptual, causal, methodological,
-   measurement, scale, and institutional assumptions shaping the current
-   framing.
-3. **Diverge deliberately.** Apply two or more distinct transformations from
-   `references/ideation-methods.md`; generate options without ranking them.
-4. **Connect and cluster.** Group ideas by mechanism, scale, method, target,
-   or theoretical implication. Name combinations and tensions that were not
-   visible in the original framing.
-5. **Run light triage.** Use `references/idea-triage.md` to distinguish promising,
-   provocative, blocked, and verification-dependent directions without turning
-   the session into a full appraisal.
-6. **Choose the handoff.** Send observation-backed candidates to
-   `hypothesis-generation`, critique-ready candidates to `claim-evaluation`,
-   and evidence gaps to the appropriate research or literature capability.
+1. **Frame.** State the research object, what the exploration is for, the current understanding, the hard and provisional constraints, and what kind of novelty would be useful.
+2. **Ground it.** Before generating, read what the owner already has on the topic: the Zotero library through `zotero-research`, the Brain wiki, and the current project's own material. List the assumptions the present framing rests on: conceptual, causal, methodological, measurement, scale, and institutional.
+3. **Diverge.** Apply at least two different kinds of move. For a water, climate, or decision problem, work through `references/openings.md`; for general transformations, use `references/methods-and-triage.md`. Do not rank yet.
+4. **Cluster and triage.** Group the ideas, name hybrids and tensions, and label each direction with the portfolio labels in `references/methods-and-triage.md`. Keep one or two high-upside directions that are currently blocked, with the blocker named.
+5. **Check prior work, briefly.** For each shortlisted direction, run a bounded lookup with `scholar-search`: a few queries, the top results, and any recent review. Record the terms, the date, and what was found. Finding nothing in a bounded lookup does not establish that the idea is new.
+6. **Hand off.** Write a candidate card per shortlisted direction and name the next capability.
 
 ## Verification
 
-- Verify that the option set contains genuinely different mechanisms,
-  framings, scales, or methods rather than paraphrases.
-- Check that established knowledge, inference, analogy, and speculation are
-  distinguishable.
-- Confirm that each shortlisted direction states its novelty, key assumption,
-  evidence need, and smallest useful next step.
-- Report whether the exploration achieved the requested breadth and constraints;
-  state any residual risk from unchecked assumptions or unverified analogies.
-- Revise when evaluation was applied so early that it suppressed divergence, or
-  when unconstrained novelty ignored hard ethical or physical limits.
-- Use `skill-maintenance` for verification review after meaningful trigger,
-  boundary, or behavior changes; use `brain-agent-system` for activation and
-  vendoring changes.
+- The set contains different mechanisms, framings, scales, or methods, not paraphrases.
+- Each shortlisted direction states its proposed novelty and how it was checked, its key assumption, the evidence it needs, and a next step more specific than "do more research".
+- Speculation is labelled, and hard constraints were respected.
+- The report says whether the requested breadth was reached and what remains unchecked.
 
 ## Output
 
-Provide an exploration map containing the framing, challenged assumptions,
-idea clusters, shortlisted directions, unresolved questions, evidence to seek,
-and the next capability or experiment each direction requires.
+An exploration map: the framing, the assumptions challenged, the idea clusters, the candidate cards for shortlisted directions, the parked directions with their blockers, and the open questions.
 
 ## References
 
-- `references/ideation-methods.md` — load when choosing or combining divergent
-  transformations such as analogy, reversal, scale shifts, morphological
-  exploration, SCAMPER, contradiction analysis, or backcasting.
-- `references/idea-triage.md` — load after divergence to cluster options, apply
-  light filters, preserve high-upside uncertainty, and route next steps.
-- `NOTICE.md` and `LICENSE` — provenance and MIT license for adapted upstream
-  concepts.
+- Looking for openings in hydrology, climate adaptation, or decision making under uncertainty (step 3): `references/openings.md`
+- Transforming ideas in any field, or labelling, recording and routing candidates (steps 3 and 4): `references/methods-and-triage.md`
+- Checking provenance or licence of the adapted concepts: `NOTICE.md` and `LICENSE`

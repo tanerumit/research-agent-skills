@@ -7,19 +7,23 @@ The shared semantic vocabulary: which colour means what, the status glyphs and t
 
 Colour carries meaning, not decoration. Pick by signal, not by aesthetics.
 
+For `plain` and `bar`, [Plain visual contract](style.md) fixes the text roles across help and runtime pages: blue identities/commands, gray category labels and descriptions/evidence, and default-foreground headings. The table below owns semantic marker colors. Helper defaults below do not override those preset text roles. The bundled `identity()` (blue) and `category()` (gray) wrappers implement those label roles. For state-bearing table cells, [Table semantics](table-semantics.md) owns contextual green/yellow/cyan/red mappings and their precedence over generic blue/gray text.
+
 | Wrapper   | Meaning |
 | --------- | ------- |
 | `green`   | success, "would do this", "this is what got created"; `[apply]` badge |
-| `cyan`    | structure / navigation (`▸` subject pointer, `▌` phase bar, `→ next:` / `→ fix:`, rules) **plus** the change glyph `~` — re-point / update / a pin drifted behind upstream (benign drift, which may still be *surfaced* in `needs attention`). A **broken / missing / conflicting** state is not benign — glyph it `x` or `!`, never `~`. |
+| `cyan`    | structure / navigation (`▸` subject pointer, `▌` phase bar, `→ next:` / `→ fix:`) **plus** the change glyph `~` — re-point / update / a pin drifted behind upstream (benign drift, which may still be *surfaced* in `needs attention`). A **broken / missing / conflicting** state is not benign — glyph it `x` or `!`, never `~`. |
 | `yellow`  | skipped, deferred, deprecated, "needs your attention"; `[dry-run]` badge |
 | `red`     | failure, conflict, broken, missing |
 | `magenta` | no assigned role — available, but pick a deliberate convention before using |
 | `dim`     | metadata / scaffolding text — labels, keys, paths, separators, detail rows |
-| `bold`    | titles, totals, group / region heading text |
+| `bold`    | titles, group / region headings, final verdict; keep metrics normal weight |
 
 `magenta` has no assigned role — group and section headings are bold Title Case with no colour. The wrapper stays in the palette; don't borrow it for content without a deliberate convention.
 
-**Steady state dims; the exception stays bright.** A row reporting routine, expected state may go fully `dim` — marker, label, and counts together — so the eye skips it. When it does, keep any attention row nested beneath it at **default foreground** for the subject, with a coloured status glyph, and `dim` only the trailing reason (`⚠ python-discipline  orphan`). Dimming a problem the same way as the receipt it hangs under buries the one line the reader needed; the contrast between gray parent and bright child is what makes it findable.
+**Keep text roles stable across states.** Primary identities stay blue; supporting text stays readable gray. A semantic marker or state cell carries success, attention, or failure. Do not dim entire rows or switch an identifier's color because its state changed. Tables retain gray secondary identities even on problem rows. This separates identity from state without hiding the problem.
+
+The historical cyan hint-prefix helpers remain in the API. Plain composition uses blue for the complete fix/next instruction; structural pointers and phase bars retain cyan. Follow the preset when adapting helpers for a new surface.
 
 ### Status glyphs — the health vocabulary
 
@@ -40,7 +44,7 @@ Reach for the status vocabulary when the row reports a **state you checked**; re
 Inside each section, one line per entry, opened with a single-character glyph. One glyph means one thing — reusing a glyph for a second meaning destroys scannability. There are **two glyph vocabularies**, and a command uses exactly one:
 
 - **Diff glyphs** (`+ ~ = -`) — for an **action** command reporting *change* it made (a sync, install, build, format). Below.
-- **Status glyphs** (`✓ ○ ↑ ⚠ ✗`) — for a **report / status / health** command keying each row by the *state* it checked. Rendered via `status_glyph()` / `check_row()`; see **Status commands** and `primitives.md` → *Status glyphs*.
+- **Status glyphs** (`✓ ○ ↑ ⚠ ✗`) — for a **report / status / health** command keying each row by the *state* it checked. Rendered via `status_glyph()` / `check_row()`; see **Status commands** and `module.md` → *Status glyphs*.
 
 Pick by the question the row answers — "what changed?" → diff; "what state is it in?" → status. Don't mix them in one command.
 
@@ -61,11 +65,11 @@ The diff vocabulary, with the ASCII form to fall back to (see **Glyph fallback**
 | `→` | `->` | `cyan` | hint prefix (`→ next:` / `→ fix:` / `→ try:`) |
 | `✗` | `x` | `red` | error-block header (`cli_error`) |
 
-The status vocabulary (report commands) — `✓` ok (green), `○` idle (dim), `↑` update/notes (cyan), `⚠` warn (yellow), `✗` fail (red) — degrades to `[ok] [--] [up] [!!] [XX]` and is documented in full in `primitives.md`. (`✗` degrades to a bare `x` as a `cli_error` header but to `[XX]` as a status glyph; `status_glyph()` resolves the status form independently.)
+The status vocabulary (report commands) — `✓` ok (green), `○` idle (dim), `↑` update/notes (cyan), `⚠` warn (yellow), `✗` fail (red) — degrades to `[ok] [--] [up] [!!] [XX]` and is documented in full in `module.md`. (`✗` degrades to a bare `x` as a `cli_error` header but to `[XX]` as a status glyph; `status_glyph()` resolves the status form independently.)
 
 Per-entry shape: `    <glyph> <name>  <context>` at col 4 (diff), or `check_row()`'s `  <glyph> <name>  <summary>` at col 2 (status).
 
-**`~` is benign drift, not breakage.** Cyan is the structure/navigation colour (bars, subject pointers, hints, rules) plus the change glyph `~` — a re-point, an update, or a pin that has drifted behind upstream. A `~` can legitimately sit inside `needs attention`: a diverged pin is *surfaced* so you re-vendor when ready, which is not the same as *broken*. Reserve `x` (or `!` for a softer warning) for a **broken, missing, or conflicting** state; never glyph breakage `~`. `magenta` is unassigned — don't borrow it for content without a deliberate convention.
+**`~` is benign drift, not breakage.** Cyan is the structure/navigation colour (bars, subject pointers, hints) plus the change glyph `~` — a re-point, an update, or a pin that has drifted behind upstream. A `~` can legitimately sit inside `needs attention`: a diverged pin is *surfaced* so you re-vendor when ready, which is not the same as *broken*. Reserve `x` (or `!` for a softer warning) for a **broken, missing, or conflicting** state; never glyph breakage `~`. `magenta` is unassigned — don't borrow it for content without a deliberate convention.
 
 ### Glyph fallback
 

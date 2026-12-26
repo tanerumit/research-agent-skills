@@ -1,164 +1,76 @@
 ---
 name: project-system
-description: Use when setting up or operating a workspace project's structure and day-to-day workflow. Trigger when creating a project, scaffolding with Copier, deciding where a file belongs, choosing generic/R/Python/hybrid layout, migrating an existing project, or running the task lifecycle — admitting, handing off, reviewing, or closing tracked project work. Not for authoring AGENTS.md / CLAUDE.md prose (project-instructions) or code style and package internals (language discipline skills).
-theme: tooling-cli
-version: v0.12.0
+description: >
+  Use when creating or adapting a workspace project, choosing where a file
+  belongs, scaffolding with Copier, auditing an existing repository for
+  agentic-work readiness, cleaning disposable workspace state, or
+  saving project progress, maintaining STATUS.md or a task brief and its log, handing work between sessions
+  or tools, or deciding whether work needs a durable task handoff or review.
+  Invoke when executing or resuming substantial ordinary phased implementation. Not for board
+  operations (`todo-board`), Git operations (`git-workflow`), agent routing,
+  AGENTS.md prose (`project-instructions`), or package code style.
+theme: workflows
+version: v0.29.0
 ---
-
 # Project System
 
 ## Scope
 
-One entry point for setting up and operating a `workspace/<project>/`
-repository: generic and language-specific layout, project creation via the
-bundled Copier template, migration of an existing project, and the lean
-Markdown task/handoff/review/closure lifecycle. Detailed guidance lives in
-lazy references; this file is the router and the invariants.
+Guide project placement, optional scaffolding, migration, admission of durable work, agentic-work readiness, handoff, and outcome checks. The project’s own coherent conventions take precedence over the reference layouts. This skill supplies the task lifecycle around a board when one is installed; `todo-board` owns board state, IDs, queue, and closure. `git-workflow` owns Git isolation and landing.
 
 ## Non-Goals
 
-- Author `AGENTS.md` / `CLAUDE.md` prose and policy — hand off to
-  `project-instructions`; this skill only places the files and states the lean
-  task gate they should carry.
-- Set code style, tests, imports, or package internals — use the language
-  discipline skills after a file's location is settled.
-- Own the task board itself — `todo-board` owns the note-per-item model, ID
-  scheme, states, queue, `LOG.md` closure, and the `todoboard` CLI. This skill
-  scaffolds the board into `dev/` and wraps it with handoff, review, and lesson
-  promotion.
-- Own reproducibility, data-governance, model-validation, or Git ceremony —
-  those stay with their project-specific skills and `git-workflow`.
-- Author decision records as documents — `design-document` owns that format;
-  this skill only routes a decision *to* `dev/decisions/`.
+- Use `project-instructions` for `AGENTS.md` prose and `software-documentation` for living reference content.
+- Use language discipline skills for code/package internals and `testing-policy` for check selection.
+- Use `task-brief` to format an assignment; this skill decides whether a separate durable record is needed.
+- Use `agent-routing` for subagent choice, `workflow-driver` for a declared file-backed agent run, and `design-document` for decision-record content.
+- Do not require a Brain activation manifest, board, worktree, or review schedule in every project.
 
-## Core invariants
+## Early route
 
-- **Admission gate before ceremony.** Small, immediately completable work
-  that the diff and Git history fully explain creates no task ID, board item,
-  or draft note. Track work only when it needs visibility beyond the current
-  session (see `references/workflow.md`).
-- **One note, one ledger row.** An admitted task has exactly one `dev/tasks/`
-  note while live and, at closure, one `dev/LOG.md` row and no leftover draft.
-  The board mechanic is `todo-board`'s; this skill neither reimplements it nor
-  writes a second closure record into `dev/tasks/`.
-- **Every document declares one lifecycle policy.** Assign
-  `maintained-current` to current reference and reusable workflow documents,
-  `append-only` to ledgers and revision logs, `frozen-with-supersession` to
-  milestone and review snapshots, and `temporary` to task-backing drafts. Place
-  a document by the question it answers and the policy it needs, not by calling
-  everything important "durable." `project-reference-docs` governs living
-  reference content; artifact-specific skills may select a stricter policy.
-- **Cited notes are records, not drafts.** A working note that anything
-  durable cites — a test, a module, a config, a tracked document — is
-  promoted at closure, never deleted, and its citations are updated in the
-  same commit. Ephemeral-by-contract folders (`drafts/`, `.tmp/`) must never
-  hold the only copy of a primary source.
-- **Self-contained handoffs.** A handoff note lets the next session, runtime,
-  or agent continue without the prior transcript; reconstruct state from Git
-  and artifacts when a handoff is incomplete rather than guessing.
-- **Exact validation.** Record the commands or checks run and their
-  outcomes, not "validated" or "looks correct."
-- **Non-destructive setup.** Scaffolding and migration never overwrite or
-  move existing files as a side effect. Preview first (`copier --pretend`,
-  `_skip_if_exists`, a written move plan) and require approval before writing
-  over tracked work.
-- **Canonical instructions.** `AGENTS.md` is the shared source; `CLAUDE.md`
-  imports it. Claude and Codex must receive the same core guidance.
-- **Tracked activation source.** Track project capability selection in
-  `.claude/agent-manifest.yml`; generated provider directories are adapters and
-  stay gitignored. The manifest is the one tracked file inside `.claude/`, so
-  ignore that directory's generated contents rather than the directory itself.
-- **Honest command surface.** Activating `todo-board` makes the skill
-  available; it does not install a bare `todoboard` executable. Scaffolded
-  docs route operations through the skill unless a host wrapper is installed
-  and documented.
-- **Isolated parallel writers.** Concurrent writing agents each get their own
-  branch and worktree; the orchestrator lands verified changes sequentially.
+- **Repository readiness:** load `references/repo-readiness.md` when auditing an existing repository before agentic work or preparing scoped setup repairs. It covers instructions, activation, hooks/permissions, Git, ignore/build boundaries, and verification without imposing optional scaffold features.
+- **Placement:** load `references/layout.md` and the applicable section of `references/code-layouts.md` when source or package placement is involved. Cite the row or existing project convention.
+- **Creation:** load `references/scaffolding.md` and the needed layout; preview before writing. Choose Brain activation and board view only when requested or useful for this project. Close setup with the readiness check in `scaffolding.md`, which applies `references/repo-readiness.md`.
+- **Migration:** load `references/migration.md` and the affected layout. Keep a coherent existing structure unless a change has an actual benefit. A template adoption or update closes with the same readiness check.
+- **Task lifecycle:** load `references/workflow.md` only when admitting, saving progress, maintaining project status or a task record and its log, handing off, resuming from a handoff, reviewing, or finishing work. Load `references/phased-execution.md` for substantial dependent implementation.
+- **Disposable state:** load `references/disposable-state.md` for inventory, retention, cleanup, or archiving or deleting a project folder; never infer deletion authority from an ignore rule.
+- **Taskless job:** identify the board owner before choosing scratch. Board work uses its canonical task folder even when that folder needs a scoped grant. Before the first write of work without a board task, run `scripts/job.py start <purpose>`. It rotates the checkout's `.tmp/job/` and places the work in a session lane or branch when isolation applies. Run `scripts/job.py end` when the job is done. `references/layout.md` § Taskless scratch covers flags, ownership refusals and Git placement.
+- **Board operation:** hand off directly to `todo-board`; the project lifecycle reference is unnecessary for a simple board edit.
 
-## Intent router
+## Operating Rules
 
-Load only the reference(s) for the current request.
-
-| Request | Load |
-|---|---|
-| Admit, hand off, review, or close work; apply the task gate | `references/workflow.md` plus the needed `assets/` template |
-| Add, advance, order, or close a board item; board states, IDs, queue, `LOG.md` | Hand off to `todo-board` |
-| Decide where a file belongs | `references/layout.md`, plus one language variant when relevant |
-| Classify a document lifecycle or decide whether it is current reference, record, or temporary | `references/layout.md`; hand current-reference craft to `project-reference-docs` |
-| Create a new project | `references/layout.md`, `references/scaffolding.md`, and `template/` |
-| Adapt / migrate an existing project | `references/migration.md` plus the relevant layout references |
-| Choose or review R / Python / hybrid structure | `references/layout-r.md`, `references/layout-python.md`, or `references/layout-hybrid.md` (each assumes `layout.md`) |
-| Author or audit `AGENTS.md` / `CLAUDE.md` | Hand off to `project-instructions` |
-
-A lifecycle request (admit/handoff/review/close) loads `workflow.md` only — it
-must not pull in layout variants or Copier mechanics.
+1. **Admit by durable need.** Track work only when a future reader needs progress, rationale, a blocker, or an unresolved decision beyond the current session and Git diff. Several steps, languages, agents, or a worktree alone do not require a board item. Use conversation and Git for routine work; use an existing task record before adding another file.
+2. **Place by owner and lifecycle.** Use current guidance, retained records, temporary task material, or scratch according to the project's documented homes. Legacy compatibility preserves existing material only: new files use current homes even in existing repositories, as defined in `references/layout.md`. Create optional folders only when used. Keep the machine-consumed `dev/` grammar in `references/layout.md` authoritative for projects that adopt it; validate their declared exceptions. Otherwise retain coherent existing conventions.
+3. **Handoff only what must survive.** Record objective, settled decisions, current state, exact checks/results, blockers, and one next action in an existing task record or a short sidecar when needed. A prior transcript is not a dependency. At closure, promote rules and rationale a future reader needs to their maintained home. An adopted board retains the task folder under `dev/tasks/_completed/`; let `todo-board` perform its own closure checks.
+4. **Honor existing authorization.** For a migration, make the proposed paths and collision risks reviewable. An authorized additive change can proceed without a new approval just because it creates a file or commit. Hold destructive changes or overwrites outside existing authorization, scope expansions, and unresolved external references for an owner decision. Follow `git-workflow` for branches, commits, worktrees, and integration.
+5. **Validate the actual outcome.** Use `testing-policy` and the project's documented checks. Report exact commands and results. A project review runs when the user, project rule, or accepted plan explicitly calls for one; no agent-declared milestone or calendar cadence is implied. A review finding alone does not authorize its repair. Retain a review only for an identified reader or evidence requirement.
+6. **Keep disposable work bounded.** Check absolute containment, links, unreadable paths, active writers, and retained evidence before cleanup. Tools that create a root per run bound their own retention; clean task scratch when a reused session worktree is landed or parked. An ignored path or generated label is not permission to delete it.
 
 ## Workflow
 
-1. Classify the request against the intent router; load the matching
-   reference(s) and nothing else.
-2. For lifecycle work, apply the admission gate in `references/workflow.md`
-   before assigning any task ID.
-3. For placement, name the target path and the layout row that justifies it;
-   report drift separately from the immediate task.
-4. For creation, select the `project_type`, render with the bundled
-   `template/`, then run `references/scaffolding.md`'s dry-run,
-   provider-neutral activation, and post-scaffold steps.
-5. For migration, audit the existing conventions, produce a reviewable move
-   plan (`references/migration.md`), and stop before moving tracked files.
-6. Hand agent-instruction authoring to `project-instructions`, living project
-   reference craft to `project-reference-docs`, and code changes to the
-   language discipline skills.
-7. Record exact validation and route each durable lesson to one destination
-   (see the promotion table in `references/workflow.md`).
+Classify the request with the early route, inspect the existing project contract, then act within its authorization. Before implementing consequential public parameter, configuration, or file-layout changes, apply the user-facing decision step in `references/phased-execution.md`, even when the implementation itself fits in one phase.
 
 ## Verification
 
-- The loaded reference set matches the request type; a lifecycle request did
-  not load layout or Copier material.
-- Placement decisions cite a layout row; scaffolding used pretend mode or
-  `_skip_if_exists`; migration produced a plan, not silent moves.
-- Instruction-file authoring was handed to `project-instructions`.
-- Current project-reference authoring was handed to `project-reference-docs`.
-- Hand off to `skill-maintenance` for scoring, benchmarking, or trigger
-  review after non-trivial redesign; hand manifest / activation wiring to
-  `brain-agent-system`.
+- Check placement against the project's convention or `layout.md`, and verify scaffold output or migration collisions before writing.
+- After creation or template adoption, report the readiness verdict for the intended workload and runtimes.
+- Check whether any handoff or review file has a future reader; ensure exact validation and required evidence survive task closure.
 
 ## Output
 
-- **Placement** — the recommended path, its layout layer, and the
-  `layout*.md` row that justifies it; report drift as a separate follow-up.
-- **Creation** — the chosen `project_type`, the rendered tree (or pretend-mode
-  preview), and the outstanding post-scaffold steps.
-- **Migration** — a reviewable source→destination move plan with per-move
-  risk, held before any tracked file changes.
-- **Lifecycle** — the admission decision (routine vs tracked) and the artifact
-  touched (board item, handoff, review, or `LOG.md` closure), with exact
-  validation.
-- **Handoffs** — board operations to `todo-board`; instruction-file authoring to
-  `project-instructions`; current project-reference craft to
-  `project-reference-docs`; code changes to the language discipline skills;
-  quality review to `skill-maintenance`; wiring to `brain-agent-system`.
+State the chosen path or lifecycle decision, work completed, exact checks, remaining owner choices, and any durable handoff or evidence location.
 
 ## References
 
-- `references/layout.md` — workspace root, generic template, `dev/` grammar,
-  temp-file placement, agent-config directories.
-- `references/layout-r.md` — R package layout (`R/`, `man/`, `tests/testthat/`,
-  `vignettes/`, `inst/`).
-- `references/layout-python.md` — Python `src/`-layout package / tool.
-- `references/layout-hybrid.md` — co-equal R + Python project (`pixi.toml`,
-  dual test trees, `python/`).
-- `references/workflow.md` — admission gate, handoff, multi-agent partitioning,
-  validation, closure promotion, and review. Board operations themselves live in
-  the `todo-board` skill.
-- `references/scaffolding.md` — Copier `copy` / `update`, `project_type`
-  choice, dry runs, and post-scaffold checklist.
-- `references/migration.md` — plan-first, non-destructive adaptation of an
-  existing project.
-- `assets/` — `handoff.md`, `review.md`: per-event templates the workflow
-  materializes at handoff / review. The born-with `dev/README.md`,
-  `dev/TODO.base`, and `dev/LOG.md` are single-sourced under `template/dev/`;
-  board notes are scaffolded through `todo-board`, not from an asset.
-- `template/` — the unified Copier template (`project_type`: generic, r,
-  python, hybrid).
+- Checking an existing repository before agentic work: `references/repo-readiness.md`
+- Placing, creating or migrating files, or using the machine-consumed `dev/` grammar: `references/layout.md`
+- Placing source, tests or packages for scripts, R, Python, or a combined package: the applicable section of `references/code-layouts.md`
+- Creating or updating a project with Copier: `references/scaffolding.md`
+- Migrating an existing project: `references/migration.md`
+- Admitting durable work, handing it off, maintaining or resuming project status, reviewing, or closing an outcome: `references/workflow.md`
+- Running or resuming substantial dependent implementation: `references/phased-execution.md`
+- Listing or cleaning scratch, or archiving or deleting a project folder: `references/disposable-state.md`
+- Starting, checking or ending work without a board task: `scripts/job.py` (`start`, `status`, `end`); tests in `scripts/tests/test_job.py`
+- Recording a readiness run in writing: `assets/readiness-checklist.md` (`references/repo-readiness.md` § Live checklist)
+- Retaining a handoff or review, only when one is justified: `assets/handoff.md` and `assets/review.md`
+- Adopting the ignored lane-local status convention in `references/workflow.md`: `assets/status.md`

@@ -37,35 +37,19 @@ Use concrete examples when:
 - The audience needs to understand what things actually look like
 - You're showing how multiple technologies integrate
 
-**For technical diagrams, you MUST include evidence artifacts** (see below).
+Include evidence artifacts when they help the audience assess a technical claim; keep compact overviews focused on the required relationships.
 
 ### Publication / Print-Reproduction Diagrams
 
-A third delivery context, orthogonal to simple-vs-technical: the diagram will
-be reproduced at a fixed size in a paper, slide deck, or printed document
-where the reader cannot zoom. Additional constraints apply:
+A third delivery context, orthogonal to simple-vs-technical: the diagram will be reproduced at a fixed size in a paper, slide deck, or printed document where the reader cannot zoom. Additional constraints apply:
 
-- **Design for column width.** Read the diagram at the target rendered size
-  (often ~100 mm wide for a single-column figure). If text becomes illegible
-  at that size, widen shapes or split into sub-figures — do not shrink the
-  font.
-- **Move all explanatory prose out of the canvas.** Subtitles, caveats, lane
-  titles, and footnotes belong in the figure caption. Delete in-canvas lane
-  titles when the spatial structure already carries the argument.
-- **Hard cap on font sizes.** Use a clear three-level hierarchy (e.g. title
-  28 pt / main act 22 pt / body 16 pt / caption 14 pt). More than four sizes
-  in one figure reads as visual noise at print scale.
-- **Caption-referenceable legend.** When using semantic color, include a small
-  in-figure legend so the caption can name colors by role
-  ("lavender = agent; gray = artifact").
-- **Export pipeline.** Source of truth stays `.excalidraw.md`. Submit as
-  **SVG** (embed fonts on, background `#ffffff`, no checker pattern); fallback
-  is **PNG at ≥ 300 dpi or 2× device pixel ratio**. Crop to content with
-  consistent padding (~24 px).
+- **Design for column width.** Read the diagram at the target rendered size (often ~100 mm wide for a single-column figure). If text becomes illegible at that size, widen shapes or split into sub-figures — do not shrink the font.
+- **Move all explanatory prose out of the canvas.** Subtitles, caveats, lane titles, and footnotes belong in the figure caption. Delete in-canvas lane titles when the spatial structure already carries the argument.
+- **Hard cap on font sizes.** Use a clear three-level hierarchy (e.g. title 28 pt / main act 22 pt / body 16 pt / caption 14 pt). More than four sizes in one figure reads as visual noise at print scale.
+- **Caption-referenceable legend.** When using semantic color, include a small in-figure legend so the caption can name colors by role ("lavender = agent; gray = artifact").
+- **Export pipeline.** Source of truth stays `.excalidraw.md`. Submit as **SVG** (embed fonts on, background `#ffffff`, no checker pattern); fallback is **PNG at ≥ 300 dpi or 2× device pixel ratio**. Crop to content with consistent padding (~24 px).
 
-Apply this layer on top of simple or technical depth. A publication-ready
-*technical* diagram still needs evidence artifacts; a publication-ready
-*conceptual* diagram still has to argue without text.
+Apply this layer on top of simple or technical depth. A publication-ready *technical* diagram needs traceable technical claims; examples may remain in its caption or accompanying text when they would crowd the figure.
 
 ---
 
@@ -88,7 +72,7 @@ Good: "AG-UI streams events (RUN_STARTED, STATE_DELTA, A2UI_UPDATE)" → "Copilo
 
 ## Evidence Artifacts
 
-Evidence artifacts are concrete examples that prove your diagram is accurate and help viewers learn. Include them in technical diagrams.
+Evidence artifacts are concrete examples that prove your diagram is accurate and help viewers learn. Include them where the audience needs those details; retain traceability in supporting text otherwise.
 
 **Types of evidence artifacts** (choose what's relevant to your diagram):
 
@@ -134,7 +118,7 @@ Evidence artifacts, code snippets, and concrete examples within each section. Th
 
 *Example*: Inside a "Backend" section, you might show the actual API response format, not just a box labeled "API Response"
 
-**For comprehensive diagrams, aim to include all three levels.** The summary gives context, the sections organize, and the details teach.
+**Use multiple levels only when the intended reading task needs them.** The summary gives context, the sections organize, and the details teach.
 
 ### Bad vs Good
 
@@ -143,7 +127,7 @@ Evidence artifacts, code snippets, and concrete examples within each section. Th
 | 5 equal boxes with labels | Each concept has a shape that mirrors its behavior |
 | Card grid layout | Visual structure matches conceptual structure |
 | Icons decorating text | Shapes that ARE the meaning |
-| Same container for everything | Distinct visual vocabulary per concept |
+| Unexplained shape differences | Consistent shapes for equivalent roles |
 | Everything in a box | Free-floating text with selective containers |
 
 ### Simple vs Comprehensive (Know Which You Need)
@@ -157,7 +141,7 @@ Evidence artifacts, code snippets, and concrete examples within each section. Th
 | ~30 seconds to explain | ~2-3 minutes of teaching content |
 | Viewer learns the structure | Viewer learns the structure AND the details |
 
-**Simple diagrams** are fine for abstract concepts, quick overviews, or when the audience already knows the details. **Comprehensive diagrams** are needed for technical architectures, tutorials, educational content, or when you want the diagram itself to teach.
+**Simple diagrams** are fine for abstract concepts, quick overviews, or when the audience already knows the details. **Comprehensive diagrams** suit tasks where readers need implementation detail; technical architectures can also need a simple overview.
 
 ---
 

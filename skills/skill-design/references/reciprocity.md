@@ -1,37 +1,20 @@
-# Reciprocity of deference
+# Shared decision boundaries and handoffs
 
-Load this before closeout when two skills touch the same decision. `SKILL.md`
-carries the invariant; this file carries the reasoning and the forensics.
+Use when two skills can direct the same decision or a consequential step depends on another capability's result. Check agreement and usability, not merely whether their bodies mention each other.
 
-## Why one-directional boundaries do not bind
+## Shared decisions
 
-Stating a boundary in only one direction does not bind. The skill that yields
-authority declares the handoff in its Non-Goals, but the skill that *holds* the
-authority is the one loaded at the moment of the decision, and if its body
-never names the yielding skill, the agent acting on it has no reason to look.
+1. Identify the shared decision and its owner, such as verification depth versus test implementation. Read the instructions that each skill would apply there.
+2. Check that the consumer respects the owner's policy and that neither side overrides it with a conflicting default. A text search helps locate guidance; a matching name does not prove that the boundary works.
+3. Add reciprocal boundary statements when either skill could independently make the conflicting decision and needs to know where its authority ends. Keep an ordinary one-way dependency one-way when the provider needs no consumer-specific instruction. Avoid maintaining lists of every caller.
+4. Keep vendored bodies unchanged. Carry the boundary or adapter on the owned side and report any unresolved conflict that an owned instruction cannot fix.
 
-The asymmetry is invisible on inspection — each file reads correctly on its own
-— and it surfaces only as behavior that ignores the policy the portfolio
-thought it had.
+For example, a language skill may own how to write tests while `testing-policy` owns how much verification to run. Both must honor that division if both direct test selection. A generic helper provider need not name every skill invoking it.
 
-## Forensics: the 2026-08-11 testing-policy review
+## Consequential handoffs
 
-That review traced four separate cases to this one pattern:
+Specify the receiving capability, the minimum inputs it needs, the expected return, and the next action when that return is incomplete or unusable. Reuse the receiver's existing contract rather than defining a competing schema. A sentence or short example can suffice; do not require a formal handoff artifact.
 
-- `python-discipline` and `r-discipline` each said "Run for every change" while
-  `testing-policy` capped the same ladder at the touched files, and neither
-  named `testing-policy`.
-- `bug-diagnosis` was deferred to by `testing-policy` but named five siblings
-  back, not it.
-- `r-discipline` summarized testthat craft without naming
-  `testing-r-packages`.
+Pass the decision-relevant context and supporting evidence, with pointers to background available on demand. Check that the receiver can access those pointers. Avoid passing whole transcripts by default, but retain uncertainty, constraints, and provenance needed to judge the evidence.
 
-In each case an uncapped rule beat a budget that existed but was never pointed
-at, and the retired `test-driven-development` won its conflict the same way.
-
-## Vendored skills are exempt
-
-Reciprocity is enforceable only between owned skills: a vendored body must stay
-byte-identical to upstream. When an owned skill defers to a vendored one, carry
-the pointer on the owned side alone and treat the missing return reference as
-expected rather than a finding.
+For example, a skill-design handoff to skill-maintenance supplies the changed behavior, affected files and boundaries, checks already performed, and open questions. The return identifies required findings and evidence limits. The author resolves required findings or records their disposition; a missing or incomplete review does not establish successful verification.

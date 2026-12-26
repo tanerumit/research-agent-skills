@@ -1,22 +1,27 @@
-"""``todoboard`` command-line surface: add · next · done · list · render · worktrees.
+"""``todoboard`` command-line surface: add · next · status · done · drop · list · render · worktrees · check.
 
 Argparse dispatch with a shared ``--root`` override and per-command ``--json``
 where a machine-readable envelope is useful. The board root is resolved at
-runtime (``paths.resolve``); git operations in ``done`` run with ``cwd`` set to
-that resolved root, so nothing here depends on this file's location.
+runtime (``paths.resolve``), so nothing here depends on this file's location.
+Board commands run only on an adopted board (``persistent.execute``); on any
+other board every command except ``adopt`` and ``help`` is refused unchanged.
 """
 from __future__ import annotations
 
 import argparse
 import json as jsonlib
-import subprocess
 import sys
-from datetime import date
 from pathlib import Path
 
-from . import board, draft_cleanup, log, render, worktrees
+from . import board, lifecycle, records
+from .paths import dev_directory
+from . import adoption, persistent, projection, storage
 from . import console as con
-from .paths import BoardPaths, RootNotFound, resolve
+from . import help as board_help
+from .paths import RootNotFound, resolve
+
+NOT_ADOPTED = ("This board is not adopted; run `adopt` to inventory it and `adopt --apply` "
+               "to cut over (see the todo-board skill's references/persistent-adoption.md)")
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -24,392 +29,33 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 
-def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=str(root),
-                          capture_output=True, text=True)
-
-
-def _resolve_paths(args: argparse.Namespace) -> BoardPaths:
-    return resolve(args.root)
-
-
-def _autorender(paths: BoardPaths) -> bool:
-    """Regenerate ``dev/TODO.md`` after a mutation, but only if it exists.
-
-    The Markdown table is generated output whose source is the notes, so a
-    mutation that does not rewrite it leaves a board that silently disagrees
-    with itself — and a stale generated file reads as fact. Rendering here is
-    what makes "regenerated on every mutation" true rather than aspirational.
-
-    **Existence is the opt-in.** An Obsidian project has no ``dev/TODO.md``
-    (its ``.base`` renders live), so this is a no-op there and such a board
-    diffs by zero bytes — the same non-adopter rule the watch-item and origin
-    surfaces follow. A project switches views by creating or deleting the file,
-    with no flag or config key to keep in sync.
-    """
-    if not paths.todo.exists():
-        return False
-    render.render(paths.tasks, paths.todo)
-    return True
-
-
-# ---------------------------------------------------------------------------
-# add
-# ---------------------------------------------------------------------------
-
-def cmd_add(args: argparse.Namespace) -> int:
-    paths = _resolve_paths(args)
-    if args.branch:
-        check = subprocess.run(
-            ["git", "check-ref-format", "--branch", args.branch],
-            capture_output=True,
-            text=True,
-        )
-        if check.returncode:
-            con.error("invalid branch", f"`{args.branch}` is not a portable Git branch ref",
-                      "pass a branch name such as feat/add-export, never a worktree path")
-            return 1
-    try:
-        with board.reservation_lock(paths.root):
-            now = board.current_time()
-            stamp = board.minute_stamp(now)
-            note = board.scaffold_note(
-                paths.tasks, args.title,
-                effort=args.effort, area=args.area or "",
-                queue=args.queue, slug=args.slug, status=args.status,
-                branch=args.branch or "", origin=args.origin or "",
-                what=args.what or "", why=args.why or "",
-                now=now, existing_ids=board.reserved_ids(paths.root, stamp),
-                item_type=args.type, trigger=getattr(args, "trigger", "") or "",
-            )
-            if note.path.exists():
-                con.error("note exists", f"{note.path.name} already present",
-                          "an item with this id was already created today")
-                return 1
-            note.path.write_text(note.text, encoding="utf-8")
-    except board.ReservationLockTimeout:
-        con.error("board ID reservation busy", "another worktree is adding a task",
-                  "retry after the other add finishes")
-        return 1
-
-    # The new note is left unstaged for the caller to commit by pathspec, so
-    # the regenerated table is left unstaged with it — they belong in one
-    # commit, and the caller names both.
-    rendered = _autorender(paths)
-
-    if args.json:
-        print(jsonlib.dumps({
-            "id": note.item_id,
-            "path": note.path.as_posix(),
-            "branch": args.branch or "",
-            "rendered": paths.todo.as_posix() if rendered else "",
-        }))
-    else:
-        print(f"  {con.green('created')} {note.item_id}")
-        print(f"  {con.dim('note')}    {con.show_path(note.path)}")
-        if rendered:
-            print(f"  {con.dim('rendered')} {con.show_path(paths.todo)}")
-    return 0
-
-
-# ---------------------------------------------------------------------------
-# next
-# ---------------------------------------------------------------------------
-
-def cmd_next(args: argparse.Namespace) -> int:
-    paths = _resolve_paths(args)
-    items = board.load_items(paths.tasks)
-    # Blocked items are open but not advanceable — skip them for `next`.
-    advanceable = [it for it in items if not it.blocked]
-    if not advanceable:
-        if args.json:
-            print(jsonlib.dumps(None))
-        else:
-            n_blocked = len(items)
-            msg = (f"nothing to advance — {n_blocked} item(s), all blocked"
-                   if n_blocked else "board is empty — nothing to advance")
-            print(con.dim(msg))
-        return 0
-    top = advanceable[0]
-    if args.json:
-        print(jsonlib.dumps({
-            "id": top.item_id,
-            "title": top.title,
-            "path": top.path.as_posix(),
-            "queue": top.queue,
-            "area": top.area,
-            "origin": top.origin,
-            "status": top.status,
-            "branch": top.branch,
-        }))
-    else:
-        rank = "#" + str(top.queue) if top.queue is not None else "unranked"
-        print(f"  {con.bold(top.item_id)} [{rank}] — {top.title}")
-        print(f"  {con.dim('note')} {con.show_path(top.path)}")
-        if top.branch:
-            print(f"  {con.dim('branch')} {top.branch}")
-    return 0
-
-
-# ---------------------------------------------------------------------------
-# list
-# ---------------------------------------------------------------------------
-
-_STATUS_TAG = {"active": "🔵", "blocked": "⛔", "backlog": "⚪"}
-
-
-def cmd_list(args: argparse.Namespace) -> int:
-    paths = _resolve_paths(args)
-    # `--type` defaults to todo-item, so a bare `list` keeps meaning "the work",
-    # exactly as it did before watch-items existed.
-    items = board.load_items(paths.tasks, item_type=args.type)
-    if args.area:
-        items = [it for it in items if it.area == args.area]
-    if args.origin:
-        items = [it for it in items if it.origin == args.origin]
-    if args.status:
-        items = [it for it in items if it.status == args.status]
-
-    if args.json:
-        print(jsonlib.dumps([
-            {"id": it.item_id, "title": it.title, "path": it.path.as_posix(),
-             "queue": it.queue, "area": it.area, "origin": it.origin,
-             "status": it.status,
-             "branch": it.branch, "type": it.item_type, "trigger": it.trigger}
-            for it in items
-        ]))
-        return 0
-
-    if not items:
-        print(con.dim("no open items"))
-        return 0
-    for it in items:
-        # Where the item came from, shown next to the title so a reader
-        # scanning for one bundle's leftovers does not have to open notes.
-        origin = f" {con.dim('(' + it.origin + ')')}" if it.origin else ""
-        if it.is_watch:
-            # No rank and no state to show — the trigger is what a reader acts on.
-            trigger = f"  {con.dim('trigger:')} {it.trigger}" if it.trigger else ""
-            print(f"  {con.dim('  —')} 👁 {con.bold(it.item_id)}  {it.title}{origin}{trigger}")
-            continue
-        rank = str(it.queue) if it.queue is not None else "—"
-        tag = _STATUS_TAG.get(it.status, "⚪")
-        branch = f" [{it.branch}]" if it.branch else ""
-        print(f"  {con.dim(rank.rjust(3))} {tag} {con.bold(it.item_id)}  "
-              f"{it.title}{origin}{branch}")
-    return 0
-
-
-# ---------------------------------------------------------------------------
-# worktrees
-# ---------------------------------------------------------------------------
-
-def cmd_worktrees(args: argparse.Namespace) -> int:
-    paths = _resolve_paths(args)
-    result = worktrees.reconcile(paths.root, board.load_items(paths.tasks))
-    has_issues = bool(result["untracked_worktrees"] or result["missing_worktrees"])
-
-    if args.json:
-        print(jsonlib.dumps(result))
-        return 1 if has_issues else 0
-
-    for row in result["tracked"]:
-        tasks = ", ".join(row["tasks"])
-        print(f"  {con.green('tracked')} {row['branch']} — {tasks}")
-        print(f"  {con.dim('worktree')} {con.show_path(Path(row['worktree']))}")
-    for row in result["untracked_worktrees"]:
-        branch = row["branch"] or "(detached)"
-        print(f"  {con.yellow('untracked')} {branch}")
-        print(f"  {con.dim('worktree')} {con.show_path(Path(row['worktree']))}")
-    for row in result["missing_worktrees"]:
-        print(f"  {con.yellow('missing')} {row['branch']} — {row['task']}")
-
-    if not any(result.values()):
-        print(con.dim("no linked task worktrees"))
-    return 1 if has_issues else 0
-
-
-# ---------------------------------------------------------------------------
-# render
-# ---------------------------------------------------------------------------
-
-def cmd_render(args: argparse.Namespace) -> int:
-    paths = _resolve_paths(args)
-    render.render(paths.tasks, paths.todo)
-    if not args.json:
-        print(f"  {con.green('rendered')} {con.show_path(paths.todo)}")
-    else:
-        print(jsonlib.dumps({"path": paths.todo.as_posix()}))
-    return 0
-
-
-# ---------------------------------------------------------------------------
-# done — ported verbatim (order of operations preserved).
-# ---------------------------------------------------------------------------
-
-def cmd_done(args: argparse.Namespace) -> int:
-    paths = _resolve_paths(args)
-    root, tasks, logfile = paths.root, paths.tasks, paths.log
-
-    # Resolve + validate everything before any mutation.
-    try:
-        note = board.resolve_note(args.id, tasks)
-    except FileNotFoundError:
-        con.error("no matching note",
-                  f"no task note for `{args.id}` under dev/tasks/",
-                  "the id is usually t<YYMMDDHHMM>[a-z], e.g. t2607241647a; legacy IDs remain valid")
-        return 1
-    except ValueError as exc:
-        con.error("ambiguous id", str(exc), None)
-        return 1
-
-    try:
-        meta = board.parse_meta(note.read_text(encoding="utf-8"))
-    except ValueError as exc:
-        con.error("not a board item", f"{note.name}: {exc}", None)
-        return 1
-
-    try:
-        cleanup = draft_cleanup.plan(root, tasks, note, meta.get("doc"))
-    except FileNotFoundError as exc:
-        con.error(
-            "linked draft missing",
-            f"{note.name}: {exc.args[0]} does not exist",
-            "fix or clear the doc field, then retry",
-        )
-        return 1
-    except ValueError as exc:
-        con.error(
-            "unsafe linked doc",
-            f"{note.name}: {exc}",
-            "use a basename wikilink or a repo-local dev/drafts/*.md path",
-        )
-        return 1
-
-    linked_draft = cleanup.target
-    if linked_draft is not None and not draft_cleanup.is_tracked(root, linked_draft):
-        linked_relative = linked_draft.relative_to(root).as_posix()
-        con.error(
-            "linked draft is untracked",
-            f"{linked_relative} is not recoverable from Git",
-            "commit the draft before closing, or clear doc to preserve it",
-        )
-        return 1
-
-    if not logfile.exists():
-        con.error("LOG.md missing", f"expected the ledger at {con.show_path(logfile)}",
-                  "create dev/LOG.md with the ledger table header + divider")
-        return 1
-
-    row = log.build_row(
-        date.today().isoformat(),
-        args.id,
-        meta.get("title", args.id),
-        meta.get("area", ""),
-        outcome=args.outcome,
-    )
-    try:
-        new_log = log.insert_row(logfile.read_text(encoding="utf-8"), row)
-    except ValueError as exc:
-        con.error("malformed LOG.md", str(exc),
-                  "restore the `| Closed | ID | ... |` header + `| --- | ... |` divider")
-        return 1
-
-    if linked_draft is not None:
-        print(f"  {con.dim('cleanup')}  {con.show_path(linked_draft)}")
-    elif cleanup.preserved:
-        print(f"  {con.dim('preserved')} {cleanup.preserved}")
-
-    # One git rm keeps the tracked note + draft removal atomic. If either file
-    # is dirty, Git rejects the command before LOG.md or the queue is touched.
-    remove_paths = [note]
-    if linked_draft is not None:
-        remove_paths.append(linked_draft)
-    rm = _git(
-        root,
-        "rm",
-        "--quiet",
-        "--",
-        *(path.relative_to(root).as_posix() for path in remove_paths),
-    )
-    if rm.returncode != 0:
-        con.error("git rm failed",
-                  rm.stderr.strip()
-                  or "the note or linked draft may have uncommitted changes",
-                  "commit or stash the task files' edits, then retry")
-        return 1
-
-    logfile.write_text(new_log, encoding="utf-8")
-    _git(root, "add", logfile.relative_to(root).as_posix())
-
-    # Compact the queue: pull every lower-ranked item (higher number) down by
-    # one so the gap the closed item leaves is closed. The note is already
-    # git-rm'd, so it won't reappear in the glob below.
-    #
-    # Only when there IS a gap. A rank may hold several items, and closing one
-    # of them leaves the rank occupied — shifting the lower ranks up then closes
-    # nothing and merges two tiers into one, silently discarding an ordering the
-    # board was deliberately carrying. So compaction is conditional on the closed
-    # item having been the sole occupant of its rank, and when it was not, the
-    # skip is REPORTED rather than passed over in silence.
-    closed_q = board.queue_value(meta)
-    requeued = 0
-    peers = 0
-    today = board.current_time().date().isoformat()
-    if closed_q is not None:
-        ranked: list[tuple[Path, str, int]] = []
-        for other in sorted(tasks.glob("t*.md")):
-            otext = other.read_text(encoding="utf-8")
-            try:
-                oq = board.queue_value(board.parse_meta(otext))
-            except ValueError:
-                continue  # not a todo-item
-            if oq is not None:
-                ranked.append((other, otext, oq))
-        peers = sum(1 for _, _, oq in ranked if oq == closed_q)
-        if not peers:
-            for other, otext, oq in ranked:
-                if oq <= closed_q:
-                    continue
-                shifted = board.decrement_queue(otext)
-                if shifted and shifted != otext:
-                    # A requeue is a mutation of this note, so its `updated`
-                    # moves with it; leaving the old date behind makes the
-                    # field lie.
-                    shifted = board.stamp_updated(shifted, today) or shifted
-                    other.write_text(shifted, encoding="utf-8")
-                    _git(root, "add", other.relative_to(root).as_posix())
-                    requeued += 1
-
-    # A close stages every edit it makes so it lands as one commit; the
-    # regenerated table is one of those edits.
-    rendered = _autorender(paths)
-    if rendered:
-        _git(root, "add", paths.todo.relative_to(root).as_posix())
-
-    outcome_suffix = "" if args.outcome == "shipped" else f" — {args.outcome}"
-    print(f"  {con.green('✓')} closed {args.id}{outcome_suffix}")
-    print(f"  {con.dim('logged')}   {con.show_path(logfile)}")
-    print(f"  {con.dim('removed')}  {con.show_path(note)}")
-    if linked_draft is not None:
-        print(f"  {con.dim('removed')}  {con.show_path(linked_draft)}")
-    if rendered:
-        print(f"  {con.dim('rendered')} {con.show_path(paths.todo)}")
-    if requeued:
-        print(f"  {con.dim('requeued')} {requeued} item(s) shifted down below #{closed_q}")
-    elif peers:
-        print(f"  {con.dim('kept rank')} #{closed_q} still holds {peers} item(s); "
-              f"nothing requeued")
-    return 0
-
-
 # ---------------------------------------------------------------------------
 # Parser
 # ---------------------------------------------------------------------------
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="todoboard",
+class _Parser(argparse.ArgumentParser):
+    """Report argument errors as a short block that names the right help page."""
+
+    def error(self, message: str):  # type: ignore[override]
+        words = self.prog.split()
+        verb = words[1] if len(words) > 1 else None
+        con.error("invalid arguments", message, board_help.error_hint(words[0], verb, message))
+        raise SystemExit(2)
+
+    def parse_args(self, args=None, namespace=None):  # type: ignore[override]
+        # Leftover words surface at the top level; report them against the verb.
+        parsed, extra = self.parse_known_args(args, namespace)
+        if extra:
+            message = "unrecognized arguments: " + " ".join(extra)
+            verb = getattr(parsed, "command", None)
+            con.error("invalid arguments", message, board_help.error_hint(self.prog.split()[0], verb, message))
+            raise SystemExit(2)
+        return parsed
+
+
+def build_parser(prog: str = "todoboard") -> argparse.ArgumentParser:
+    parser = _Parser(
+        prog=prog,
         description="A standalone, project-agnostic TODO board core.",
     )
     parser.add_argument(
@@ -419,75 +65,185 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_add = sub.add_parser("add", help="scaffold a new board item")
     p_add.add_argument("title", help="the item's headline title")
-    p_add.add_argument("--effort", type=int, choices=(1, 2), default=1,
-                       help="1 = small/normal, 2 = large (needs scoping)")
+    # Refused on adopted boards (IDs come from the sequence); kept so the refusal stays exit 1.
+    p_add.add_argument("--id", default=None, help=argparse.SUPPRESS)
     p_add.add_argument("--area", default="", help="board area / lane")
+    p_add.add_argument("--waiting-on", choices=tuple(board.WAITING_ON), default="",
+                       help="whose move is next")
+    p_add.add_argument("--waiting-for", default="", help="what is needed from them, in a few words")
     p_add.add_argument("--origin", default="",
                        help="bundle / phase / milestone the item came out of (free text)")
     p_add.add_argument("--queue", type=int, default=None,
                        help="queue rank (omit → unranked, sorts last)")
     p_add.add_argument("--slug", default=None,
                        help="kebab-case slug (default: derived from title)")
-    p_add.add_argument("--status", choices=board.STATUSES, default=board.DEFAULT_STATUS,
+    p_add.add_argument("--status", choices=lifecycle.OPEN_STATES, default=board.DEFAULT_STATUS,
                        help="initial state (default: backlog)")
     p_add.add_argument("--branch", default="",
                        help="portable Git branch ref; worktree path is discovered")
-    p_add.add_argument("--type", choices=board.ITEM_TYPES, default=board.DEFAULT_TYPE,
-                       help="todo-item (work) or watch-item (visibility, no action)")
-    p_add.add_argument("--what", default="", help="Overview: what the change is")
-    p_add.add_argument("--why", default="", help="Overview: why it's worth doing")
-    p_add.add_argument("--trigger", default="",
-                       help="watch-item Overview: the condition that would make it work")
+    p_add.add_argument("--problem", "--why", dest="problem", default="",
+                       help="Overview 'Problem': what is wrong or missing now")
+    p_add.add_argument("--outcome", "--what", dest="outcome", default="",
+                       help="Overview 'Outcome': what is true once this is done")
+    p_add.add_argument("--effort", default="",
+                       help="Overview 'Effort': Low, Medium or High, then the work left")
+    p_add.add_argument("--risk", default="",
+                       help="Overview 'Risk': Low, Medium or High, then what could go wrong or is unknown")
     p_add.add_argument("--json", action="store_true", help="emit a JSON envelope")
-    p_add.set_defaults(func=cmd_add)
+    p_add.add_argument("--step", action="append", help="Progress step (repeat in checklist order)")
+    p_add.add_argument("--next", dest="next_action", help="single-line next action under Progress")
+    p_add.add_argument("--idea", default="", help="capture a backlog idea: one sentence on what is wrong or missing")
 
-    p_next = sub.add_parser("next", help="the lowest-queue open item")
+    p_next = sub.add_parser("next", help="the lowest-queue ranked item, skipping blocked work")
+    p_next.add_argument("--autonomous", action="store_true",
+                        help="only work marked safe for an agent to finish alone")
     p_next.add_argument("--json", action="store_true", help="emit a JSON envelope")
-    p_next.set_defaults(func=cmd_next)
+
+    p_status = sub.add_parser(
+        "status", help="move an item between backlog, active and blocked")
+    p_status.add_argument("id", help="the item id, e.g. t943")
+    p_status.add_argument("state", choices=lifecycle.STATES, help="the new status")
+    p_status.add_argument("--result", default="", help="required when closing a task")
+    p_status.add_argument("--outcome", choices=board.OUTCOMES, default="shipped")
+    p_status.add_argument("--reason", default="",
+                          help="blocked only: what must clear first (written under ## Progress)")
+    p_status.add_argument("--json", action="store_true", help="emit a JSON envelope")
 
     p_done = sub.add_parser(
         "done",
-        help="close an item and its eligible tracked doc draft",
+        help="close an item, retaining its note and evidence",
     )
-    p_done.add_argument("id", help="the item id, e.g. t2607241647 or legacy t260719a")
+    p_done.add_argument("id", help="the item id, e.g. t943")
+    p_done.add_argument("--result", default="", help="short result; retains all evidence")
+    p_done.add_argument("--json", action="store_true")
+    # Refused: closure retains evidence. Kept so the refusal stays exit 1.
+    p_done.add_argument("--discard-scratch", action="store_true", help=argparse.SUPPRESS)
     p_done.add_argument(
         "--outcome",
         choices=board.OUTCOMES,
         default="shipped",
-        help="exceptional disposition (default: shipped; only exceptions are marked in LOG.md)",
+        help="exceptional disposition (default: shipped)",
     )
-    p_done.set_defaults(func=cmd_done)
 
-    p_list = sub.add_parser("list", help="open items sorted by queue")
+    p_drop = sub.add_parser(
+        "drop", help="close an item as dropped, retaining its note and evidence",
+    )
+    p_drop.add_argument("id", help="the item id, e.g. t943")
+    p_drop.add_argument("--result", default="", help="the disposition; retains task contents")
+    p_drop.add_argument("--json", action="store_true")
+    p_drop.set_defaults(outcome="dropped")
+
+    p_list = sub.add_parser("list", help="open items in a terminal table")
     p_list.add_argument("--area", default=None, help="filter to one area")
     p_list.add_argument("--origin", default=None, help="filter to one origin bundle")
-    p_list.add_argument("--type", choices=board.ITEM_TYPES, default=board.DEFAULT_TYPE,
-                        help="which kind to list (default: todo-item, i.e. the work)")
-    p_list.add_argument("--status", choices=board.STATUSES, default=None,
+    p_list.add_argument("--waiting-on", choices=tuple(board.WAITING_ON), default=None,
+                        help="filter to tasks waiting on one party")
+    p_list.add_argument("--autonomous", action="store_true",
+                        help="only tasks marked safe for an agent to start and finish alone")
+    p_list.add_argument("--status", choices=lifecycle.STATES, default=None,
                         help="filter to one status")
     p_list.add_argument("--json", action="store_true", help="emit a JSON envelope")
-    p_list.set_defaults(func=cmd_list)
+    p_list.add_argument("--summary", action="store_true",
+                        help="end with item counts by status")
+    p_list.add_argument("--view", choices=records.VIEWS, default=None,
+                        help="persistent board view (default: work)")
 
     p_render = sub.add_parser("render", help="regenerate the read-only dev/TODO.md")
     p_render.add_argument("--json", action="store_true", help="emit a JSON envelope")
-    p_render.set_defaults(func=cmd_render)
+    p_render.add_argument("--base", action="store_true", help="provision optional persistent Obsidian views")
+
+    p_check = sub.add_parser("check", help="inspect every board note without changing files")
+    p_check.add_argument("--json", action="store_true", help="emit a JSON report")
 
     p_worktrees = sub.add_parser(
         "worktrees", help="reconcile open task branches with linked worktrees")
     p_worktrees.add_argument("--json", action="store_true", help="emit a JSON envelope")
-    p_worktrees.set_defaults(func=cmd_worktrees)
+
+    for command, description in (("reopen", "reopen a retained closed task"),
+                                 ("correct-close", "append a closure-result correction")):
+        child = sub.add_parser(command, help=description)
+        child.add_argument("id")
+        child.add_argument("--reason" if command == "reopen" else "--result", required=True)
+        child.add_argument("--json", action="store_true")
+    relocate_parser = sub.add_parser(
+        "relocate-closed", help="move closed tasks under dev/tasks/_completed/ and rewrite their links")
+    relocate_parser.add_argument("--json", action="store_true")
+    fence = sub.add_parser("init-fence", help="explicitly initialize a genuine new clone's ID fence")
+    fence.add_argument("--new-clone", action="store_true", required=True)
+    fence.add_argument("--reason", required=True)
+    adopt = sub.add_parser("adopt", help="preview or apply persistent-board adoption")
+    adopt.add_argument("--apply", action="store_true")
+    adopt.add_argument("--reason", default="")
+    adopt.add_argument("--evidence", type=Path)
+    for name in ("projection-preflight", "project-worktree", "check-landing", "check-reservation",
+                 "runtime-access"):
+        operation = sub.add_parser(name, help=argparse.SUPPRESS)
+        if name == "project-worktree":
+            operation.add_argument("target", type=Path)
+        elif name == "check-landing":
+            operation.add_argument("source")
+            operation.add_argument("--candidate")
+        elif name == "check-reservation":
+            operation.add_argument("id")
 
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
+def main(argv: list[str] | None = None, *, prog: str = "todoboard") -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    rest = argv[2:] if argv[:1] == ["--root"] else argv
+    if board_help.show(rest, prog):
+        return 0
+    if rest[:1] == ["new"]:
+        argv[len(argv) - len(rest)] = "add"
+    parser = build_parser(prog)
     args = parser.parse_args(argv)
     try:
-        return args.func(args)
+        if args.command == "add":
+            board.validate_progress(args.step, args.next_action)
+        paths = resolve(args.root)
+        if args.command == "runtime-access":
+            from .runtime import codex_arguments
+            print(jsonlib.dumps(codex_arguments(paths.root)))
+            return 0
+        if args.command == "adopt":
+            if args.apply:
+                if args.evidence is None:
+                    raise ValueError("Adoption requires --evidence")
+                result = adoption.apply(paths.root, reason=args.reason, evidence=args.evidence)
+                persistent.render_work(paths.root)
+            else:
+                result = adoption.inventory(paths.root)
+            print(jsonlib.dumps(result))
+            return 0
+        if args.command in {"projection-preflight", "project-worktree", "check-landing", "check-reservation"}:
+            if args.command == "projection-preflight":
+                projection.preflight(paths.root)
+            elif args.command == "project-worktree":
+                projection.prepare(paths.root, args.target)
+            elif args.command == "check-landing":
+                projection.check_landing(paths.root, args.source, args.candidate)
+            else:
+                primary = storage.canonical_root(paths.root)
+                with storage.locked(primary):
+                    item = next((item for item in records.load(dev_directory(primary) / "tasks") if item.item_id == args.id), None)
+                    if item is None or item.status == "closed":
+                        raise ValueError("Task start needs an open canonical task")
+                    storage.require_committed(primary, item.path)
+            return 0
+        # The one gate for every board command: an unadopted board changes no file.
+        if not persistent.adopted(paths.root):
+            raise ValueError(NOT_ADOPTED)
+        return persistent.execute(args, paths.root)
+    except board.ReservationLockTimeout:
+        con.error("board reservation busy", "another board mutation holds the local lock", "retry later")
+        return 1
     except RootNotFound as exc:
         con.error("no board found", str(exc),
                   "pass --root <project> or run inside a project with dev/tasks/")
+        return 1
+    except (ValueError, OSError) as exc:
+        con.error("board operation refused", str(exc), None)
         return 1
 
 

@@ -1,19 +1,12 @@
 # Excalidraw JSON Schema
 
-Load before generating or validating a raw `.excalidraw` scene, or when a text
-element's font, an image reference, or the scene wrapper needs to be correct.
+Load before generating or validating a raw `.excalidraw` scene, or when a text element's font, an image reference, or the scene wrapper needs to be correct.
 
-Element-type and font-map facts below are **source-code tier (observed)**: they
-come from the Excalidraw TypeScript source as of commit `fbff832` (2026-07-08),
-not a published stable spec. Re-check against the installed Excalidraw version if
-exact fidelity matters. The scene-wrapper keys are from Excalidraw's maintainer
-JSON-schema doc. See `## References`.
+Element-type and font-map facts below are **source-code tier (observed)**: they come from the Excalidraw TypeScript source as of commit `fbff832` (2026-07-08), not a published stable spec. Re-check against the installed Excalidraw version if exact fidelity matters. The scene-wrapper keys are from Excalidraw's maintainer JSON-schema doc. See `## References`.
 
 ## Scene wrapper
 
-A standalone `.excalidraw` file is plaintext JSON with a fixed set of top-level
-keys. This is also the payload that the Obsidian `.excalidraw.md` host file
-stores in compressed form (see `references/file-format.md`).
+A standalone `.excalidraw` file is plaintext JSON with a fixed set of top-level keys. This is also the payload that the Obsidian `.excalidraw.md` host file stores in compressed form (see `references/file-format.md`).
 
 | Key | Value | Role |
 |-----|-------|------|
@@ -24,19 +17,13 @@ stores in compressed form (see `references/file-format.md`).
 | `appState` | object | editor state (open-ended; e.g. `gridSize`, `viewBackgroundColor`) |
 | `files` | object keyed by fileId | binary data for `image` elements |
 
-A clipboard copy uses `type: "excalidraw/clipboard"` and keeps only `elements`
-and `files` (no `version`/`source`/`appState`).
+A clipboard copy uses `type: "excalidraw/clipboard"` and keeps only `elements` and `files` (no `version`/`source`/`appState`).
 
-`files` entries are keyed by a fileId hash; each carries `mimeType`, `id`,
-`dataURL` (base64), `created`, and `lastRetrieved` (epoch-ms). An `image`
-element references a fileId into this object — the element holds the reference
-and metadata, the bytes live in `files`.
+`files` entries are keyed by a fileId hash; each carries `mimeType`, `id`, `dataURL` (base64), `created`, and `lastRetrieved` (epoch-ms). An `image` element references a fileId into this object — the element holds the reference and metadata, the bytes live in `files`.
 
 ## Element types
 
-Every entry in `elements[]` is a flat, JSON-serializable object with a
-discriminating `type` string. The `ExcalidrawElement` union (observed, commit
-`fbff832`):
+Every entry in `elements[]` is a flat, JSON-serializable object with a discriminating `type` string. The `ExcalidrawElement` union (observed, commit `fbff832`):
 
 | `type` string(s) | Element | Notable extra properties |
 |------------------|---------|--------------------------|
@@ -49,10 +36,7 @@ discriminating `type` string. The `ExcalidrawElement` union (observed, commit
 | `frame`, `magicframe` | frame | `name` (`string \| null`) |
 | `iframe`, `embeddable` | embedded content | (iframe carries optional `customData.generationData`) |
 
-Common shape roles for diagram authoring: `rectangle` = processes/components,
-`ellipse` = entry/exit or external systems, `diamond` = decisions, `arrow` =
-connections, `line` = non-arrow connections, `text` = labels, `frame` =
-grouping containers.
+Common shape roles for diagram authoring: `rectangle` = processes/components, `ellipse` = entry/exit or external systems, `diamond` = decisions, `arrow` = connections, `line` = non-arrow connections, `text` = labels, `frame` = grouping containers.
 
 ## Common properties
 
@@ -99,8 +83,7 @@ All elements share `_ExcalidrawElementBase`:
 
 ## Font-family map
 
-`fontFamily` is an **integer id, not a CSS font string**. The `FONT_FAMILY`
-constant (observed, `packages/common/src/constants.ts`, commit `fbff832`):
+`fontFamily` is an **integer id, not a CSS font string**. The `FONT_FAMILY` constant (observed, `packages/common/src/constants.ts`, commit `fbff832`):
 
 | id | font | id | font |
 |----|------|----|------|
@@ -110,16 +93,10 @@ constant (observed, `packages/common/src/constants.ts`, commit `fbff832`):
 | 4 | *(absent — see below)* | 9 | Liberation Sans |
 | 5 | **Excalifont (default)** | 10 | Assistant |
 
-- Nine ids are active: `1, 2, 3, 5, 6, 7, 8, 9, 10`. Id `4` is deliberately
-  skipped (historically Assistant / Obsidian custom font); the gap is preserved
-  for backward compatibility, not reused.
-- `DEFAULT_FONT_FAMILY = 5` (Excalifont). Write `fontFamily: 5` for text with no
-  explicit font, or to mirror the app default.
-- Internal fallback ids (`Xiaolai` = 100, generic sans-serif = 998, monospace =
-  999, `Segoe UI Emoji` = 1000) are **not user-selectable** — never write these
-  as an element's `fontFamily`.
-- Treat `5 = Excalifont` as the reliable anchor; re-verify the fuller map
-  against the installed Excalidraw version if precise fidelity matters.
+- Nine ids are active: `1, 2, 3, 5, 6, 7, 8, 9, 10`. Id `4` is deliberately skipped (historically Assistant / Obsidian custom font); the gap is preserved for backward compatibility, not reused.
+- `DEFAULT_FONT_FAMILY = 5` (Excalifont). Write `fontFamily: 5` for text with no explicit font, or to mirror the app default.
+- Internal fallback ids (`Xiaolai` = 100, generic sans-serif = 998, monospace = 999, `Segoe UI Emoji` = 1000) are **not user-selectable** — never write these as an element's `fontFamily`.
+- Treat `5 = Excalifont` as the reliable anchor; re-verify the fuller map against the installed Excalidraw version if precise fidelity matters.
 
 ## Arrow-specific properties
 
@@ -132,12 +109,7 @@ constant (observed, `packages/common/src/constants.ts`, commit `fbff832`):
 | `endArrowhead` | `null` or an `Arrowhead` value (union below) |
 | `elbowed` | boolean (arrow subtype) — orthogonal elbow routing |
 
-The `Arrowhead` union (observed, `packages/element/src/types.ts`, commit
-`fbff832`) is: `"arrow"`, `"bar"`, `"circle"`, `"circle_outline"`,
-`"triangle"`, `"triangle_outline"`, `"diamond"`, `"diamond_outline"` (plus a
-`CardinalityArrowhead` group not enumerated here). Either endpoint may also be
-`null` for no head. Note `"dot"` is **not** a value in this union — do not write
-it; older tooling that emitted `"dot"` is stale against this commit.
+The `Arrowhead` union (observed, `packages/element/src/types.ts`, commit `fbff832`) is: `"arrow"`, `"bar"`, `"circle"`, `"circle_outline"`, `"triangle"`, `"triangle_outline"`, `"diamond"`, `"diamond_outline"` (plus a `CardinalityArrowhead` group not enumerated here). Either endpoint may also be `null` for no head. Note `"dot"` is **not** a value in this union — do not write it; older tooling that emitted `"dot"` is stale against this commit.
 
 ## Binding format
 
@@ -153,11 +125,8 @@ it; older tooling that emitted `"dot"` is stale against this commit.
 
 ## References
 
-Cited paths are repo-root-relative. The scene-wrapper keys are from Excalidraw's
-maintainer JSON-schema documentation; element-type and font-map facts are
-source-code tier (`observed`), pinned to Excalidraw commit `fbff832`
-(2026-07-08).
+Cited paths are repo-root-relative. The scene-wrapper keys are from Excalidraw's maintainer JSON-schema documentation; element-type and font-map facts are source-code tier (`observed`), pinned to Excalidraw commit `fbff832` (2026-07-08).
 
-- — scene wrapper (`type`/`version`/`source`/`elements`/`appState`/`files`), clipboard shape, `files` entry fields.
-- — `_ExcalidrawElementBase` common properties and the `ExcalidrawElement` type union (`packages/element/src/types.ts`, commit `fbff832`).
-- — `FONT_FAMILY` constant, the id-4 gap, and `DEFAULT_FONT_FAMILY = 5` (`packages/common/src/constants.ts`, commit `fbff832`).
+- Excalidraw JSON schema: scene wrapper (`type`/`version`/`source`/`elements`/`appState`/`files`), clipboard shape, `files` entry fields.
+- Excalidraw element types: `_ExcalidrawElementBase` common properties and the `ExcalidrawElement` type union (`packages/element/src/types.ts`, commit `fbff832`).
+- Excalidraw font map: `FONT_FAMILY` constant, the id-4 gap, and `DEFAULT_FONT_FAMILY = 5` (`packages/common/src/constants.ts`, commit `fbff832`).

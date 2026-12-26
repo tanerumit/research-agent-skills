@@ -21,7 +21,9 @@ try {
 // … render from `data`: map rows, feed the sortable view, build stat cards …
 
 // Surface freshness so a stale snapshot is visible, not silent:
-dv.paragraph(`_Generated ${data.generated_at} · refresh with_ \`<your refresh command>\``);
+const generated = dv.luxon.DateTime.fromISO(data.generated_at || "").setLocale("en-GB");
+const generatedText = generated.isValid ? generated.toFormat("d LLL yyyy, HH:mm") : "unknown";
+dv.paragraph(`_Generated ${generatedText} · refresh with_ \`<your refresh command>\``);
 ```
 
 **Tradeoff — snapshot, not live.** The dashboard now shows the last build; a note added since won't appear until the next refresh. That's the same model as any generated index — make it honest by showing `generated_at` and the refresh command (above), and by using the all-or-nothing fallback rather than a per-item live-read fallback (a per-item fallback silently reintroduces the cost the moment the manifest is stale). In exchange, the block stops re-executing on unrelated vault edits and each render is a single small read.

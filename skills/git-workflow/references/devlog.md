@@ -1,13 +1,13 @@
 # DEVLOG lifecycle
 
-Per-event rules for `DEVLOG.md` on a multi-session feature branch. Load when creating, re-entering, finalizing, completing, or abandoning a tracked branch. See `references/devlog-template.md` for the file skeleton, and the SKILL "DEVLOG" section for the create-or-skip decision.
+Conditional branch-local fallback when no existing authoritative task or handoff record can carry resume state. See `devlog-template.md` for a compact starting point and `branching.md` for the create-or-skip decision.
 
-`DEVLOG.md` lives at the repo root, on the feature branch only, created before code changes in the first qualifying session.
+If needed, `DEVLOG.md` lives at the repo root on the feature branch, including when its checkout is under `.worktrees/`. Do not create a duplicate worktree copy or record machine-specific paths. Reconcile its human-facing state with Git and session records; it does not replace managed claims or locks.
 
-| Event | Action |
-|---|---|
-| First qualifying session | Create DEVLOG.md; fill Objective and Pass Criteria; add a `Started` timeline entry and one `### YYYY-MM-DD` session block. |
-| Subsequent session starts | Read it to orient. Do not recreate or overwrite. |
-| Session ends | Finalize the session block (Done, Pending, Issues/Notes); add an `In Progress (session N)` timeline entry. One block per session. |
-| Task completes and merges | Set status `Completed`; carry any notes worth keeping into the final report and the commit body; delete DEVLOG.md as part of the merge commit. |
-| Task abandoned | Set status `Abandoned`; leave DEVLOG.md on the branch; do not delete the branch without explicit confirmation. |
+Keep **Resume here** current and short: objective, state, one next action, and material blocker. Record settled decisions and exact validation when needed. Avoid session counts and a duplicate timeline. If the file disagrees with Git, commits, or artifacts, reconcile it before editing code.
+
+- First qualifying session: create DEVLOG.md only if no suitable existing record serves; fill current state and completion criteria.
+- Subsequent start: read resume state, then reconcile Git and artifacts.
+- Session end: refresh material state and validation; commit an eligible update with the branch checkpoint.
+- Completion: promote lasting decisions or limits; remove the fallback with branch completion.
+- Abandonment: preserve the branch and record until deletion is authorized.

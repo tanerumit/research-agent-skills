@@ -1,4 +1,4 @@
-{% if license == "MIT" and project_type in ['r', 'hybrid'] %}YEAR: {% now 'utc', '%Y' %}
+{% if license == "MIT" and kind == 'r-package' %}YEAR: {% now 'utc', '%Y' %}
 COPYRIGHT HOLDER: {{ author_name }}
 {% elif license == "MIT" %}MIT License
 

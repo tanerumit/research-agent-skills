@@ -1,120 +1,39 @@
-# Decision-record format
+# Decision records
 
-A decision record (ADR — Architecture Decision Record) captures a single non-trivial decision: the context that forced it, the options considered, the choice made, and the consequences that follow. Shape follows Michael Nygard's template with light additions for living-document discipline.
+An ADR preserves a consequential choice: context, alternatives, decision, and observable consequences. Apply the placement and revision rules in `../SKILL.md`. Follow the repository's ADR format and index.
 
-Use `<PLACEHOLDER>` wherever a required value is unknown. Do not guess.
+## Reuse before creating
 
-## Overlap check — before creating any ADR
+First determine whether the reader needs current instructions or a consequential choice's historical rationale. Routine rule or implementation revisions update the owning current reference; they do not automatically earn another ADR. An acceptance date establishes a past decision, not present runtime adoption.
 
-Each ADR is the single source of truth for one subject/implementation area. Before creating a new ADR:
+Read the decision index or search existing record titles and summaries for the same subject. Revise an existing maintained record for refinements to that decision; do not create version-suffixed siblings for routine iterations. Create a new record for a distinct decision, a genuine reversal, or a successor required by a frozen lifecycle. Link superseded and superseding records.
 
-1. Read the decision-record index (`dev/decisions/index.md` or equivalent) and scan titles and decision summaries for the subject area of the new decision.
-2. If no index exists, grep the ADR directory's filenames and titles.
-3. **If an existing ADR covers the same subject area, revise that ADR instead of creating a new one**: update the body, add a `Revisions:` entry, and adjust `Status` if needed. Iterations, tune-ups, and version bumps of an existing design are revisions, not new ADRs.
-4. Create a new ADR only when (a) the decision concerns a genuinely new subject area, or (b) it *reverses* an accepted decision and the superseded rationale must stay visible as-is — then use the `superseded-by` / `Supersedes` links.
+Keep related choices together when they form one decision a reader must assess; split only when the decisions have distinct readers, lifecycles, or contracts. Do not automatically consolidate an existing cluster while authoring an ADR.
 
-When in doubt, revise the existing ADR. A cluster of sibling ADRs on one subject (e.g. `-v0.2.0`, `-v0.3.0` suffixes) is the failure mode this check exists to prevent.
+## Content and identity
 
-## Consolidating siblings into an anchor
+Use a title that states the choice, such as “Use DuckDB for station joins.” Preserve established filenames and identifiers. Where local conventions use numbered records, allocate the next unused number and never reuse retired ones. Use `project-system` placement defaults only where local policy is absent.
 
-When the overlap check catches a cluster that *already* exists — several sibling ADRs on one subject — fold them into a single anchor ADR. This is reference-integrity work, not rewriting: the risk is breaking the citations that point at the folded ADRs. Five moves keep it safe:
+Record status, date, decider/authority when known, material revisions, and supersession links as applicable. A proposed choice is not accepted until the governing authority accepts it. For retained history, link to the current topic owner and state any limits on adoption. Current requirements must be discoverable without reconstructing the decision series.
 
-1. **Preserve every decision label verbatim.** Fold each sibling's decisions into the anchor keeping their original identifiers (`D1`–`D7`, `X.1`, `§3.4`, `F2`, …) exactly. Code and prose cite decisions by label; a reader resolving `ADR 0013 D2` must find `D2` under the anchor without re-deriving which new section it became. Preserving labels turns every citation update into a mechanical number swap.
-2. **Tombstone first — the stub is a transitional safety net, not necessarily permanent.** Reduce each folded file to a stub carrying an explicit **old → new citation map** (`ADR 0013 D1…D7 → ADR 0007 D1…D7`; `ADR 0012 §3.1 → ADR 0007 X.1`; bare `ADR 0013 → ADR 0007 §14.4`). While live citers still point at the old paths, the stub means any citer you miss resolves one hop away, so the swap need not be perfect. **Once every *live* path-citer is repointed** (only frozen/historical run records still name the old path — harmless), you may **delete the stubs and move their citation maps into one consolidation log** (e.g. a "Retired numbers" section of the ADR index) so the retired numbers stop cluttering the ADR list. Keep the number itself retired — never reused — and recorded in that log. Do not delete a stub while a live document still links it by path.
-3. **Say "consolidated-into", not "superseded-by".** A consolidation is not a reversal — the decisions still hold, they just moved. Reserve `superseded-by` / `Supersedes` for genuine reversals. Use `Status: consolidated-into <anchor> §N` and add a `Revisions:` entry on the anchor.
-4. **Carry each folded decision's status forward.** A `proposed` (unvalidated) decision folded into an `accepted` anchor stays proposed — mark the anchor's status and the folded section so you do not silently ratify unvalidated work. Preserve any "this is a spike, not a commitment" framing.
-5. **Keep the surviving anchor's section addresses stable when rewriting it in place.** Section-level citations (`ADR NNNN §5.3`, `§14.2`) are as load-bearing as decision labels and often far more numerous — grep for them *before* restructuring (they accumulate in generated headers, per-artifact changelogs, and machine-spec comments). Keep heavily-cited sections at their existing numbers, and add new content — including a folded sibling's material — as *new* top-level sections rather than renumbering. Preserving addresses turns the citer sweep for the surviving anchor into a no-op; only the folded siblings' citers need repointing.
+Include:
 
-Keep the anchor compact: summarize each folded ADR by label + one or two lines + a pointer to its run record, rather than pasting the originals verbatim (concatenation is how the anchor balloons past the 1–2 page target). When you then bulk-swap citers, **beware punctuation-adjacent replacement** — a greedy pattern like `§[0-9.()]*` will eat the trailing `)` or `.` in `(ADR 0013 §4)` or `per ADR 0012 §3.4.`; word-diff the swept files to confirm each change is only the reference token.
+- **Context:** forces, constraints, evidence, prior decisions, and consequences of leaving the issue unresolved. Explain why the choice was consequential.
+- **Decision:** name the selected option and any precise conditions under which it applies. Mark unresolved or proposed parts explicitly.
+- **Alternatives:** credible options, reasons against them, and circumstances in which they would be preferable. Explain when constraints eliminate a meaningful alternative.
+- **Consequences and validation:** observable benefits, costs, obligations, migration, risks, and evidence that would confirm or overturn expectations. Distinguish forecasts from measured results.
+- **Related contracts:** necessary method/system specifications, dependent ADRs, supersession records, and supporting sources.
 
-## File placement
+For moves or renamed interfaces, describe an atomic migration or compatible transition that keeps required consumers usable. Do not treat a file move alone as completion while imports, commands, configs, or documentation still depend on the old location.
 
-- **A documented repo grammar wins.** If the repo defines its own folder layout (e.g. a `dev/README.md` table naming which folder holds what), use the folder it names for decision records rather than creating a sibling alongside it.
-- Default path where the repo defines no convention: `dev/decisions/NNNN-<slug>.md` with a zero-padded four-digit sequence (`0001-`, `0002-`, …). Create it if it does not exist; do not re-route to a different location without confirming.
-- Sequence numbers are assigned at the time of creation and never reused, even if a record is later deprecated.
+## Consolidation when explicitly in scope
 
-Slug: 2–5 dash-separated words in decision form (`use-duckdb-for-station-joins`, not `duckdb`).
+Before combining records, inspect live citations and preserve their resolvability. Preserve decision identifiers and statuses; a proposed section cannot acquire approval merely by moving into an accepted record. Where labels collide, qualify them and record an explicit old-to-new mapping instead of silently renumbering.
 
-## File naming and status lifecycle
+Use “consolidated into” for relocation and “superseded by” for a changed decision. Retain transitional stubs while live path citations need them. After live citations are updated, retain the mapping in the existing index or consolidation record before removing stubs within authorized scope. Do not rewrite frozen historical evidence to disguise the move.
 
-Every ADR opens with a metadata block:
+Preserve heavily cited section addresses or update their callers with a precise mapping. Inspect replacements for punctuation and anchor damage. Keep the anchor record concise without discarding normative decisions, rationale needed to understand them, or the status/history that qualifies them.
 
-```
-Status: proposed | accepted | deprecated | superseded-by <NNNN-slug>
-Date: YYYY-MM-DD
-Deciders: <names or handles>
-Consulted: <optional — stakeholders whose input shaped the decision>
-Supersedes: <NNNN-slug or "none">
-Revisions:
-  - YYYY-MM-DD: <one-line change summary>
-```
+## Completion check
 
-The title lives in a `## Structure` heading (below). If a repo instead keeps the title *inside* the frontmatter (common in Obsidian vaults so it shows in the Properties panel), it must be a quoted `title:` key — `title: "ADR NNNN — Title"` — never a bare `ADR NNNN — Title` line. A bare line is invalid YAML (the following `Status:` triggers "mapping values are not allowed here") and Obsidian flags the note's properties. Quote the value so titles containing a colon (e.g. `Three-tier source architecture: ...`) still parse.
-
-Status transitions:
-- `proposed` → `accepted` when the decision is ratified.
-- `accepted` → `deprecated` when the decision is withdrawn without a direct replacement.
-- `accepted` → `superseded-by 00NN-slug` when a later ADR *reverses* it. The superseding ADR sets `Supersedes: 00NN-slug`.
-
-An ADR is a living document within its subject area: when the design evolves (refinements, new stages, version bumps), revise the existing ADR in place and record the change in `Revisions:`. Supersede with a new ADR only when the decision is reversed or replaced and the old rationale must remain readable as-is — see **Overlap check** above.
-
-This is a `maintained-current` body with an `append-only` revision log. A
-repository may instead freeze a milestone decision record; when it does,
-declare `frozen-with-supersession` and create a linked successor rather than
-freshening the snapshot. Draft copies are `temporary` and must not remain the
-target of durable links after acceptance.
-
-## Structure
-
-Use these exact headings:
-
-```
-ADR NNNN — <title in decision form>
-
-### Context
-### Decision
-### Consequences
-### Alternatives considered
-### Related
-```
-
-## Section guidance
-
-**Context**
-The forces at play: technical constraints, business or research pressures, prior decisions, and what would happen if no decision is made. Two to five paragraphs. Write it so a reader joining the project in a year can understand why the decision was not obvious.
-
-**Decision**
-A single paragraph, present tense, active voice: "We will do X." Name the chosen option unambiguously. If the decision is conditional ("X for datasets under 10 GB, Y above"), state the condition precisely.
-
-**Consequences**
-Name observable, checkable effects. Structure as three buckets:
-
-- *Positive* — capabilities gained, costs avoided, friction reduced
-- *Negative* — capabilities constrained, new obligations, debt incurred
-- *Neutral* — changes that are neither wins nor losses but must be planned for (migration steps, new dependencies)
-
-Each consequence must be concrete. "Improves performance" is not a consequence; "P95 ingest latency drops below 2 s for the station-join workload" is.
-
-When the decision entails **moving or renaming files or modules**, the migration consequence must confirm each move commit is independently runnable. A pure `git mv` breaks every reference the instant it lands — imports, workflow `script:`/rule paths, `source()`/`include` calls, and config path strings — so plan either an atomic move+reference-rewrite commit (justified as one mechanical transform) or a transitional re-export shim, never a bare move that leaves the tree un-runnable between commits.
-
-**Alternatives considered**
-At least one real alternative. For each:
-- Name and one-line description
-- Why it was not chosen (the specific disqualifying factor, not a general dismissal)
-- Under what conditions it would have been preferred
-
-An ADR with no alternatives is an announcement, not a decision.
-
-**Related**
-Links to:
-- companion method specs, if the decision depends on or enables a specific method
-- ADRs this one supersedes or is superseded by
-- ADRs this one depends on (e.g., "assumes ADR 0003 — single-region deployment")
-- upstream issues, RFCs, or external documents
-
-## Constraints
-
-- Target 1–2 pages. An ADR longer than that is usually two ADRs.
-- One decision per ADR. If two decisions are intertwined, split and cross-reference.
-- No code unless a short snippet is the clearest way to pin down the contract being decided.
-- Write decisions so they can be disagreed with. If every reviewer nods, the *Context* is probably hiding the real trade-off.
+Check that the choice is unambiguous, consequences are observable, evidence and assumptions are distinguishable, identifiers and links resolve, and the record's status reflects actual authority. Keep the decision and rationale brief while preserving necessary contract detail; length alone does not justify companions.

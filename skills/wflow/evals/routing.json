@@ -1,0 +1,18 @@
+[
+  {
+    "id": "direct",
+    "query": "In Wflow.jl, which routing configuration supports backwater and where is it documented?",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "Our SBM TOML uses layered conductivity. Which parameter controls lateral subsurface drainage and what does its unit mean?",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour",
+    "query": "Design an independent split-sample validation and choose objective functions for daily discharge calibration.",
+    "should_trigger": false,
+    "expected_skill": "hydrologic-modeling"
+  }
+]

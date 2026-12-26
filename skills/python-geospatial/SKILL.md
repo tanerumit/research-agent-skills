@@ -6,7 +6,7 @@ description: >
   xarray/rioxarray/geopandas/rasterio/dask, regridding, masking, clipping, or
   aggregation are involved.
   Invoke when spatial outputs need domain checks.
-theme: climate-geospatial
+theme: geospatial
 version: v0.1.1
 ---
 
@@ -19,13 +19,11 @@ Domain rules for Python workflows that manipulate climate, hydrology, raster, ve
 ## Non-Goals
 
 - Use `python-discipline` for general Python style, testing, import hygiene, and refactoring choices.
-- Use `cartographic-figures` for map design: projection choice for a figure, map furniture, layer hierarchy, and terrain representation. This skill owns the data; that one owns the map.
-- Use the `geospatial-data-analyst` role when the task needs a delegated spatial analysis deliverable rather than guidance for direct coding.
+- Use `data-visualization` for map design: projection choice for a figure, map furniture, layer hierarchy, and terrain representation. This skill owns the data; that one owns the map.
+- Use `qgis` when the work runs inside QGIS: PyQGIS, Processing algorithms, `qgis_process`, or desktop GUI steps.
+- Use the `geospatial-analyst` role when the task needs a delegated spatial analysis deliverable rather than guidance for direct coding.
 - Use the `model-validator` role when the primary job is validation design, bias diagnosis, or performance evidence.
-- Use climate-projection or hydrological-modeling guidance when the core task is scenario construction or model execution rather than data handling.
-- Treat the role/skill boundary as delegation versus rules: roles own a deliverable; this skill supplies coding and data-handling checks.
-
-Draft skill for Python work on climate and hydrological spatial data. Use it alongside `python-discipline`; this skill adds domain rules for coordinates, grids, units, file formats, and scalable array workflows.
+- Use `climate-projections` when the core task is choosing scenarios or change factors, `hydromt` for building a model, and `wflow` for running one.
 
 ## When to use
 
@@ -42,7 +40,8 @@ Draft skill for Python work on climate and hydrological spatial data. Use it alo
 3. Prefer labeled operations (`xarray`, `geopandas`) over positional NumPy operations when coordinates matter.
 4. Reproject vector data to raster CRS for extraction; regrid rasters only when the analysis requires a new grid.
 5. Treat nodata, masks, `NaN`, scale factors, and offsets as first-class data contracts.
-6. Keep global data lazy with `dask` until the operation genuinely needs materialization.
+6. Choose resampling and aggregation by quantity semantics; apply the extensive/intensive/categorical and calendar checks in `references/spatial-data-checks.md` before transforming values or timestamps.
+7. Keep global data lazy with `dask` until the operation genuinely needs materialization.
 
 ## Format choices
 
@@ -92,7 +91,7 @@ Use explicit unit conversion rather than naming a variable `*_daily` and trustin
 
 - Print or assert CRS, bounds, resolution, dimensions, units, and calendar before and after transformation.
 - Plot a small sanity map or compare bounds numerically for any reprojection, clip, or regrid.
-- For pipelines, add smoke tests on a tiny spatial/time subset.
+- Verify relevant numerical invariants on a small subset when transformations change values, coverage, or time intervals; metadata checks alone do not establish scientific correctness.
 - For memory-sensitive workflows, test with lazy chunks and confirm the graph builds before computing.
 - Report any skipped spatial, temporal, unit, or memory checks and the residual risk.
 
@@ -100,11 +99,11 @@ Use explicit unit conversion rather than naming a variable `*_daily` and trustin
 
 - Report CRS, bounds, resolution, dimensions, units, calendar, and nodata assumptions that affected the result.
 - State whether outputs preserve spatial metadata and whether aggregation used appropriate weighting.
-- Hand off model-quality interpretation to `model-validator` and broader analysis delivery to the `geospatial-data-analyst` role.
+- Route model-quality interpretation to `model-validator` and broader analysis delivery to the `geospatial-analyst` role.
 
 ## References
 
-- `references/spatial-data-checks.md` for required metadata checks, format choices, and common failure modes.
-- `python-discipline` for Python style, testing, and validation discipline.
-- `time-series` when the temporal structure is central to the analysis.
-- `weathergenr` when generating climate or hydrological ensembles.
+- Checking spatial metadata, choosing a format, or resampling or aggregating values: `references/spatial-data-checks.md`
+- Applying Python style, testing, and validation discipline: the `python-discipline` skill
+- Analysing data whose temporal structure is central: the `time-series` skill
+- Generating spatially coherent weather ensembles: the `weather-generation` skill

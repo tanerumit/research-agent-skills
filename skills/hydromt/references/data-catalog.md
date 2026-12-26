@@ -22,6 +22,23 @@ Catalog entry to data object:
 
 Keep heavy scientific transformations in workflow code, not hidden in catalog adapters.
 
+## Changing a catalog in Python
+
+Do not rebuild a catalog through `to_dict()` / `from_dict()` or `to_yml()` to change one entry. Reproduced on HydroMT 1.3.1:
+
+- **Roots are lost.** With several catalogs loaded, `to_dict()` writes one root, that of the last catalog. Every relative `uri` from the others then resolves against the wrong folder.
+- **`driver.options.preprocess` is dropped** without a warning, so the data load without that step.
+
+Edit the source in place instead. Its copy keeps the root its own catalog resolved:
+
+```python
+source = catalog.get_source(name).model_copy(deep=True)
+source.driver.options.chunks = {}
+catalog.add_source(name, source)
+```
+
+To write a new catalog file, start from the original YAML entries, not from `to_dict()`. Check that each `uri` resolves and each `preprocess` survives before using the result.
+
 ## Schema reminders
 
 | Need | Preferred place |
@@ -50,6 +67,11 @@ hydromt check -d ./path/to/data_catalog.yml --format v0 --upgrade -v
 ```
 
 Then smoke-test the actual entries used by the workflow with a small region/time slice. Confirm variable names, units, CRS, nodata, bounds, and temporal coverage before model-build debugging.
+
+For a model build, extend one decision-relevant source check into the persisted model. Choose according to the transformation:
+
+- **Land cover:** Enumerate source classes on the active basin, check each against the selected lookup table, and quantify the area assigned to fallback or unmapped classes. Trace a representative patch through the table and the configured spatial aggregation to its parameter value in the reopened model.
+- **Precipitation:** For one basin and interval, calculate the expected area-weighted depth from the source using valid-area weights and the actual interval lengths when integrating a rate. Compare with the same footprint and time interval in the written forcing. Account for missing coverage, remapping, or an intentional correction when explaining the difference.
 
 ## Source docs
 

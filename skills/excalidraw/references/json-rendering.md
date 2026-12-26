@@ -6,21 +6,23 @@ Use `references/json-schema.md` for required Excalidraw fields, element types, a
 
 ---
 
-## Render & Validate (MANDATORY)
+## Render & Validate
 
-You cannot judge a diagram from JSON alone. After generating or editing the Excalidraw JSON scene, you MUST render it to PNG, view the image, and fix what you see in a loop until it is right. This is a core part of the workflow, not a final check.
+You cannot judge a diagram from JSON alone. After generating or editing the Excalidraw JSON scene, render it to PNG, view the image, and fix what you see in a loop until it is right. This is a core part of the workflow, not a final check.
 
 For Obsidian vault output, render the raw JSON scene first, then wrap the final scene as `.excalidraw.md` using `references/file-format.md`. The renderer consumes JSON scenes; the Obsidian wrapper is the final editable artifact.
 
 ### How to Render
 
+Run the renderer from this skill's directory, the one holding `SKILL.md`. Runtimes link that directory under different paths, so resolve it rather than assuming one:
+
 ```bash
-python .claude/skills/excalidraw/references/render_excalidraw.py <path-to-scene.excalidraw>
+python <skill-dir>/scripts/render_excalidraw.py <path-to-scene.excalidraw>
 ```
 
 This outputs a PNG next to the raw `.excalidraw` scene file. Then use the **Read tool** on the PNG to actually view it. If the final deliverable is `.excalidraw.md`, keep the raw `.excalidraw` scene only as a temporary render artifact unless the user asks to retain it.
 
-The renderer spins up a local HTTP server on `127.0.0.1` and points headless Chromium at the pre-built `excalidraw-bundle.js` next to it. No esm.sh round-trip, so renders take a couple of seconds instead of minutes (or timing out).
+The renderer spins up a local HTTP server on `127.0.0.1` and points headless Chromium at the locally built `excalidraw-bundle.js` next to it. No esm.sh round-trip, so renders take a couple of seconds instead of minutes (or timing out).
 
 ### The Loop
 
@@ -66,29 +68,8 @@ The loop is done when:
 - Spacing is consistent and the composition is balanced
 - You'd be comfortable showing it to someone without caveats
 
-### First-Time Setup
+### When the renderer is unavailable
 
-The renderer needs Playwright (with Chromium) plus a local Excalidraw bundle.
-The npm setup is contained under `skills/excalidraw/build/`
-(holding `package.json`, `package-lock.json`, and `node_modules/` — all gitignored)
-so the repo root stays clean. One-time:
-
-```bash
-# Playwright + Chromium (used by the render script).
-pip install playwright
-python -m playwright install chromium
-
-# Install the exact renderer dependencies into the disposable, gitignored
-# `build/node_modules/` directory.
-Set-Location skills/excalidraw/build
-npm ci
-
-# Build the minified local ESM bundle. The renderer loads it from disk instead
-# of fetching from esm.sh on every run.
-npm run build:bundle
-```
-
-The bundle is gitignored. Regenerate it after intentionally updating a pinned
-dependency; remove `build/node_modules/` when its local build support is not needed.
+The renderer needs Playwright with Chromium and the bundle `excalidraw-bundle.js` in `scripts/`. The bundle is built locally and gitignored, so a fresh clone does not have it; the renderer exits with an error naming what is missing. Setup downloads a browser and about 186 MiB of npm packages: run it when the owner asks for it or has already approved rendering setup, following the skill's `README.md` § Setup. Otherwise validate the JSON shape, deliver the file, and report that rendering was skipped and why.
 
 ---

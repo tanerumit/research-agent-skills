@@ -73,6 +73,22 @@ Patterns that fail silently or damage data, plus namespace and S3 discipline. Th
 - Assign class in the constructor using `structure()` or `class<-`.
 - For user-facing classes, provide at minimum a `print` method when appropriate.
 
+## Specialist example corrections
+
+These corrections apply when loading the corresponding vendored skill. Keep them here until the pinned upstream examples are repaired; do not edit vendored bodies.
+
+- **`rlang-patterns`, symbol injection:** base `with()` does not support `!!` injection. For a column name held in `var`, use `mean(mtcars[[var]])`; in a data-masking API that supports it, use `.data[[var]]`. Do not copy `with(mtcars, mean(!!sym(var)))`.
+- **`r-oop`, vctrs construction:** `new_vctr()` returns a vector, not a constructor function. Define a constructor before calling it, for example:
+
+  ```r
+  percent <- function(x = double()) {
+    vctrs::new_vctr(x, class = "percentage")
+  }
+  percent(c(0.1, 0.2))
+  ```
+
+  This minimal constructor does not supply formatting or cross-type coercion methods; implement those only for the required class contract. Avoid assigning a vector to `percent` and then calling it.
+
 ## Performance checklist
 
 

@@ -1,0 +1,18 @@
+[
+  {
+    "id": "direct",
+    "query": "In my R package, test-warm.R calls local_mocked_bindings() in several tests, and after that file runs, tests in test-wavelet.R appear to hit the mocked functions instead of the real ones. Why is the mock leaking into other files, and how should I rewrite the mocks so each one is undone?",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "One unit test for my R package's print method passes on Windows and Linux but fails only on the macOS CI runner: the recorded expected output says 1.563 and macOS prints 1.562. How should I fix the test and update the stored expected output so it is stable on every platform?",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-testing-policy",
+    "query": "I renamed an internal helper in my R package and updated its three callers; nothing exported changed. How much verification does this need before I commit: only the affected test files, the whole test suite, or a full R CMD check?",
+    "should_trigger": false,
+    "expected_skill": "testing-policy"
+  }
+]

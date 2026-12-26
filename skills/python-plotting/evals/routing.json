@@ -1,0 +1,24 @@
+[
+  {
+    "id": "direct",
+    "query": "My Matplotlib figure uses plt.subplots for a 3x2 grid of precipitation-anomaly maps with one shared colorbar. The colorbar overlaps the last column, and tick labels get clipped when I export to PDF at 180 mm wide. Rewrite the layout code so the shared colorbar sits cleanly beside the grid, the typography is legible at that size, and the export is publication-ready.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "Write a Python script that draws a four-panel figure of daily river discharge for four gauges stacked vertically, with a single key for all panels, fonts that stay readable at a journal's single-column width, and month names along the bottom panel only. Save it at print quality for a paper. Assume the data are in a CSV with columns date, gauge and discharge.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-data-visualization",
+    "query": "I am plotting 30 climate model members of projected monthly streamflow against the historical baseline, in Python, for a report to a water utility. Before I write any code, decide how to display it: individual member lines, percentile bands or monthly box plots. Then decide how colour should separate baseline from future so the figure still reads in greyscale and for colour-blind readers, and justify the design.",
+    "should_trigger": false,
+    "expected_skill": "data-visualization"
+  },
+  {
+    "id": "neighbour-ggplot2",
+    "query": "I made a publication figure in Python showing annual flood peaks with a fitted GEV return-level curve and its confidence band. My coauthor works only in R, so recreate the same figure in R for our shared analysis notebook from a data frame of return periods, return levels and band limits, matching the fonts and the 85 mm by 70 mm size, and export it as a high-resolution file.",
+    "should_trigger": false,
+    "expected_skill": "ggplot2"
+  }
+]

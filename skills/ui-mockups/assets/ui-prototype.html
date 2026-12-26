@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UI prototype illustration — field review</title><style>
+:root {
+  color-scheme: light;
+  --ink: #203344; --muted: #526778; --line: #bdcbd4;
+  --accent: #176287; --paper: #fff; --desk: #e8edf0;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--desk); color: var(--ink); font: 14px/1.5 'Segoe UI', sans-serif; }
+header { padding: 20px 28px 12px; }
+h1 { font-size: 23px; font-weight: 650; letter-spacing: -.5px; margin: 0; }
+header p { margin: 6px 0 0; color: var(--muted); }
+.sample { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+button, select, input { font: inherit; }
+button, select {
+  color: var(--ink); background: var(--paper); border: 1px solid #9bafbd;
+  border-radius: 5px; min-height: 36px; padding: 6px 12px;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: #e9f2f7; }
+:focus-visible { outline: 3px solid #b2601e; outline-offset: 3px; }
+.layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 18px; padding: 0 28px 20px; }
+.layout aside { border-right: 1px solid var(--line); color: var(--muted); padding: 14px 16px 0 0; }
+.layout aside strong { color: var(--ink); }
+.controls {
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  padding: 12px 16px; background: var(--paper); border-block: 1px solid var(--line);
+}
+#status { margin: 0; min-height: 37px; padding: 8px 0; color: var(--muted); }
+#list { display: grid; gap: 12px; }
+article { background: #f7f9fa; border: 1px solid var(--line); border-radius: 7px; padding: 12px 16px; }
+h2 { margin: 0; font-size: 14px; font-weight: 600; }
+article p { margin: 8px 0; }
+summary { cursor: pointer; width: fit-content; }
+footer { padding: 0 28px 24px; color: var(--muted); font-size: 12px; }
+[hidden] { display: none !important; }
+@media (max-width: 760px) {
+  header { padding: 16px; }
+  .layout { grid-template-columns: 1fr; padding: 0 16px 16px; }
+  .layout aside { border: 0; padding: 0; }
+  .layout aside p { margin: 4px 0 0; }
+  footer { padding: 0 16px 20px; }
+}
+</style></head><body>
+<header><span class="sample">Illustrative UI prototype · invented content</span>
+<h1>Field review desk</h1><p>Field visit records and supporting evidence.</p></header>
+<main class="layout"><aside><strong>Visit queue</strong><p>Layout and state starter</p></aside><section aria-label="Visit list">
+<div class="controls"><label for="state">Show</label><select id="state"><option value="all">All visits</option>
+<option value="pending">Pending review</option><option value="empty">Empty state</option></select>
+<button id="reset" type="button">Reset</button></div><p id="status" role="status"></p><div id="list"></div>
+</section></main><footer>Sample controls work locally. No visit data is saved or submitted.
+Replace the content, states and layout for the target screen; this is not a production application.</footer>
+<script>
+const rows = [
+  {name:"North reach — downstream gauge", state:"pending", note:"Photo and field sheet attached. Awaiting coordinator sign-off."},
+  {name:"Meadow bridge", state:"reviewed", note:"Visit notes checked against the staff-gauge photograph."},
+  {name:"North reach — upstream gauge", state:"pending", note:"Field sheet received. The staff-gauge photograph is missing."},
+  {name:"East floodplain — maintenance access crossing", state:"reviewed", note:"Gauge reading and photograph verified."}
+];
+const state=document.querySelector("#state"),list=document.querySelector("#list");
+function render(){const selected=rows.filter(r=>state.value==="all"||r.state===state.value);list.replaceChildren();
+document.querySelector("#status").textContent=selected.length?selected.length+" visits shown":"No visits match this selection.";
+for(const row of selected){const card=document.createElement("article"),title=document.createElement("h2");
+title.textContent=row.name;const badge=document.createElement("p");badge.textContent=row.state==="pending"?"Pending review":"Reviewed";
+const detail=document.createElement("details"),summary=document.createElement("summary"),note=document.createElement("p");
+summary.textContent="Visit notes";note.textContent=row.note;detail.append(summary,note);card.append(title,badge,detail);list.append(card);}}
+const startingState = new URLSearchParams(location.search).get("state");
+if (["all", "pending", "empty"].includes(startingState)) state.value = startingState;
+state.addEventListener("change",render);document.querySelector("#reset").addEventListener("click",()=>{state.value="all";render();});render();
+</script></body></html>

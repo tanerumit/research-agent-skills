@@ -1,0 +1,24 @@
+[
+  {
+    "id": "direct",
+    "query": "Draft the Introduction of our research manuscript as full paragraphs, not bullets, built as a funnel to a single contribution claim. Notes: (1) reservoir operators increasingly use bottom-up climate stress tests to screen adaptation options; (2) most studies report the vulnerable climate domain but not whether it changes which option is chosen; (3) we compared option rankings from a stress test and from a scenario-led analysis for three reservoirs; (4) rankings differed for two of three systems, mainly because the stress test exposed failure under modest drying that the scenarios did not sample.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "I am turning a completed analysis into a journal paper. Findings: groundwater drought lagged meteorological drought by 4 to 14 months across three aquifers; the lag scaled with aquifer storage and depth to water; and two severe recent droughts were amplified by pumping. Help me decide the paper's one central message, lay out what each section must do to carry it, and write the opening section in polished academic prose.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-report-writing",
+    "query": "The regional water board commissioned our flood-risk study and its contract asks for a final report that helps them choose between raising levees, adding upstream retention and restricting floodplain development. Findings: expected annual damage falls 40% with retention and 55% with levees, but levee benefits vanish beyond the 1-in-200-year flood; development restrictions cut future damage most after 2050. Structure the report around the board's decision and write its opening summary section.",
+    "should_trigger": false,
+    "expected_skill": "report-writing"
+  },
+  {
+    "id": "neighbour-writing-revision",
+    "query": "Here is a paragraph from the Discussion of my manuscript. Edit it so it is tighter and clearer, cut the repetition, and tell me what you changed and why: \"It is important to note that the results of this study show that the model performance was found to be generally good in most of the catchments that were studied. In particular, it can be seen that the performance was better in the wetter catchments, which is a finding that is consistent with what has been found in previous studies. This suggests that the model may perform better in wetter catchments, although further research would be needed to confirm this.\"",
+    "should_trigger": false,
+    "expected_skill": "writing-revision"
+  }
+]

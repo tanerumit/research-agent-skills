@@ -1,141 +1,71 @@
 ---
 name: workflow-driver
 description: >
-  Use when driving a multi-stage, multi-agent workflow run with durable
-  file-backed state on Claude Code or Codex, or resuming one from file-backed
-  status. Trigger when dispatching a run stage-by-stage at its gates, mapping
-  run stages onto a runtime's spawn primitives, reconciling a resume point,
-  porting a Claude driver to Codex subagents, or running an ad-hoc headless
-  `codex exec` dispatch for a GPT second opinion or external review. Not the
-  run's own stage logic or gate copy, persona routing for one task
-  (`agent-routing`), or a repository-specific workflow profile.
-theme: agent-system
-version: v0.15.0
+  Use when driving a declared multi-stage agent workflow, resuming a run
+  from durable file-backed state, or mapping stages onto Claude Code, Codex,
+  or Copilot. Invoke when dispatching a one-off headless `codex exec` review.
+  Not for ordinary phased implementation (`project-system`), writing a run's
+  spec, stages or gates (`design-document`), computational pipelines such as
+  Snakemake or model runs (`snakemake`, `scientific-workflows`), or persona
+  selection (`agent-routing`).
+theme: workflows
+version: v0.21.0
 ---
 # Workflow driver
 
 ## Scope
 
-The runtime-neutral driver for **any multi-stage, multi-agent workflow run with
-durable file-backed state**, plus one-off **headless dispatch**. It reads the
-run's spec and drives it at the gates under whichever runtime is active. It is
-**runtime-neutral**: the orchestration semantics live in a neutral capability
-contract, and Claude Code and Codex are co-equal adapters that project it. The
-skill adds only that contract, the per-runtime mechanics, and the dispatch
-discipline — never the stage logic, dispatch prompts, or gate copy, which are
-canonical in the run's own spec.
-
-**Neither runtime is the canonical source.** Do not describe the workflow in one
-runtime's vocabulary and translate to the other. Read the neutral contract
-(`references/runtime-contract.md`), then read the active runtime's adapter.
-
-Repository-specific commands, paths, gates, and recovery actions are optional
-profiles, never prerequisites for this driver. Detect the target repository
-before loading one. For the brain checkout, load
-`references/brain-profile.md`; elsewhere, use only the run's own spec and the
-portable runtime adapter.
+Execute a declared agent workflow's stages and gates through the active runtime, resume it from durable state, or make one headless review dispatch. The run spec owns stages, prompts, roles, budgets, validation, continuation, human gates, commit authority, and acceptance. This skill maps those requirements to supported runtime actions and adds no audit cycle or approval gate of its own. `agent-routing` selects eligible personas and allocations without changing the run's fixed requirements.
 
 ## Non-Goals
 
-- The stage logic, dispatch prompts, and gate copy — canonical in the run's own
-  spec/driver.
-- The machine spec (stages, owners, artifacts, branch decisions, model tiers) —
-  the per-run `workflow.yml` (or equivalent) wins; this skill never forks it.
-- Repository-specific bindings — load a profile only when its detection
-  conditions hold.
-- Persona routing for a single task — `agent-routing`.
-- Skill/role *craft* — `skill-design` / `skill-maintenance`, `role-design` /
-  `role-maintenance`.
+- Use `project-system` for ordinary phased project work without a declared multi-agent run and durable workflow state. Research or authoring needs no declared run merely because it has several steps.
+- Use `design-document` to write or revise a run spec: its stage logic, gate copy, quality checks, and recovery limits.
+- Use `snakemake` and `scientific-workflows` for a computational pipeline; a stage here only invokes one through its engine.
+- Use `agent-routing` for a one-task persona decision.
 
-## Workflow
+## Route
 
-1. **Read the run's spec/driver** for *what* each stage does. Load a
-   repository-specific profile only after detecting that repository.
-2. **Pick the runtime** → read its adapter reference for *how* to dispatch:
-   - Claude Code → `references/claude-adapter.md`
-   - Codex (in-process subagents or headless `codex exec`) → `references/codex-adapter.md`
-3. **Recover the resume point** from the run's file-backed `status` (which stages
-   are `[done]`), never from conversational memory.
-4. **Drive stage-by-stage**, honoring the neutral contract's gates, continuation,
-   validation, and the **fail-closed permission rule** (below). Pause at every
-   human gate until the user answers.
-5. **Reconcile** at Ship: re-run `validate`; the file-backed state is authoritative.
+Honor the host's workflow entry-plan approval before execution. Reuse an approved plan and existing decisions; runtime setup does not introduce another approval gate.
 
-## Core invariants (both runtimes)
+- **One headless dispatch:** load only `references/codex-adapter.md` and follow its headless recipe under the Operating Rules. No run state, frontier plan, or scenario matrix is needed unless the task separately requires one.
+- **Declared run or resume:** follow the Procedure.
 
-- **Resume is file-backed.** `status` is the resume source; `list` finds open
-  runs; `validate` checks artifacts (and that every declared handoff target
-  resolves, where the spec declares them).
-- **Run state must land in the checkout this session is editing.** After `start`,
-  confirm the run folder was actually created there. A run CLI installed on
-  `PATH` may resolve its own root from its script's location rather than the
-  working directory, so a run started inside a git worktree can scaffold into a
-  *different* checkout of the same repository and still report success — naming
-  the wrong path in its own success message. Verify rather than trust the
-  message; if it resolved elsewhere, relocate the folder and switch to an entry
-  point that resolves from the working tree (typically the in-tree script) before
-  dispatching any stage. Left unchecked this splits the run: state accumulates in
-  one checkout while the artifacts are edited in another, and the commit gate
-  stages a folder the session never wrote.
-- **Nothing is staged or committed before the commit gate.**
-- **One writer per artifact.** Favor parallel *read-heavy* stages (research find
-  lanes, audits, independent checks); assign explicit file ownership where
-  parallel writers are unavoidable. A stage that serves as a **quality gate**
-  (e.g. an audit battery) is never trimmed to save tokens.
-- **Chunk the fetch stage** per source or lane so one failed fetch re-runs only
-  its chunk, never the whole batch.
-- **Permissions fail closed.** When a stage declares a required isolation
-  (read-only) that the runtime cannot *enforce*, pause for explicit approval
-  rather than proceeding — a brief's authority boundary is a statement of intent,
-  not an enforcement mechanism. Codex mechanics and the Windows caveat:
-  `references/codex-adapter.md`.
+## Operating Rules
 
-## Run CLI (whatever the run exposes)
+These govern both routes. The references add mechanisms and cite these rules by number.
 
-A file-backed run exposes start / status / list / validate operations; recover
-the resume point from `status` and reconcile with `validate` at Ship. The exact
-surface belongs to the run's spec or optional repository profile, not this
-skill.
+1. **Follow declared ownership and gates.** Dispatch a stage only when its dependencies and inputs are ready. Pause at a declared human gate until the owner answers. Enforce one writer per artifact; parallelize only compatible ownership. Stage agents produce deliverables; the coordinator plans, integrates, and verifies rather than replacing a required worker.
+2. **Keep the judge separate from the maker.** A stage's worker never edits that stage's validator, thresholds, or reference baseline; changing one is a spec change for the owner. A worker's completion report is a claim: the declared check runs outside that worker before the stage is marked complete. A declared review or audit stage gets a fresh context holding the artifact and its criteria, never a continuation of the agent that produced the artifact.
+3. **Report effective settings.** Record requested and observed effective model, effort, and other settings separately; mark unobservable values unknown. Hold a stage whose required setting cannot be established. Preserve explicit pins and scientific requirements.
+4. **Prove isolation.** A prompt or an advertised flag is not isolation. Prove the runtime enforces the required boundary, or hold for the owner's explicit decision; never silently run with weaker permissions.
+5. **Replace only terminal work.** Confirm an earlier agent or process is terminal before replacing it, and check what a prior attempt already changed before retrying a side-effecting step. Reconcile status with exit, artifact identity, and validation; file existence alone does not prove completion.
+6. **Keep run state in the edited checkout.** After start, verify the run folder is under the checkout being edited. An installed CLI may resolve paths from its own location. Correct the entry point before dispatch if state appeared in another checkout. Follow the run's declared commit policy if any; otherwise follow host Git and authorization rules without inventing a gate.
+
+## Procedure
+
+For a declared run or resume, load `references/runtime-contract.md` and the active runtime's adapter if it has one; Copilot CLI uses the contract alone.
+
+1. **Read the spec and status.** On resume, select the run's recorded contract and status first, and read only what the remaining stages need. A completed review run stays terminal while its containing implementation task continues.
+2. **Check that the remaining stages can be dispatched.** Each needs its inputs, its output artifact and writer, and the check that validates it. Every revise-and-review loop needs a stop condition. The spec must say whether a declared review has to pass before its subject is committed or landed. Put the gaps to the owner in one question before the first dispatch, and send spec repairs to `design-document`. A missing retry limit alone is no gap: the host circuit breaker applies.
+3. **Reconcile.** Compare stage marks with the actual artifacts, with process and agent state, and with the input identities each completed stage recorded. A completed stage whose inputs have since changed is stale; the contract's staleness section says what follows.
+4. **Plan and bind.** Apply `agent-routing`'s frontier contract before workers when the host requires it, using a saved valid plan on resume. Match each stage's requirements to live runtime capabilities.
+5. **Dispatch, validate, record.** Dispatch ready stages under the spec's gates. On return, run the declared checks, then write the stage record to existing run state before marking the stage complete.
+6. **Complete.** Apply the spec's final validation and completion checks. `project-system` or `todo-board` owns the containing task's closeout; run completion closes the workflow run only.
 
 ## Verification
 
-- Confirm the resume point against `status` before dispatching; re-run `validate`
-  at reconcile — the file-backed state is authoritative.
-- Confirm each spawned agent identity resolves in the active runtime (Claude:
-  `subagent_type`; Codex: a named agent profile). If an identity is missing,
-  use the active repository profile's activation command when one exists;
-  otherwise stop and report the missing runtime configuration rather than
-  inventing a brain command.
-- Report any stage whose intended tier could not be honored (advisory fallback on
-  Codex), skipped or conditional gates, continuation fallbacks, and residual risk.
-- At the end of a Codex workflow run, compare what naturally occurred with the
-  partial/pending rows in `references/behavioral-scenarios.md`. Promote a row
-  only when the exact behavior occurred and a durable run record captures it;
-  do not schedule extra agents or synthetic runs merely to complete the matrix.
-- For headless dispatch under a read-only intent: confirm the sandbox preflight
-  passed (or the owner approved running unsandboxed), then verify after the run —
-  `git status --short` plus mtime-vs-run-window attribution.
+- Before reporting, read the run's status record back: every stage is complete with a validation result and recorded inputs, or is held or stale with its reason.
+- For headless work, check the process exit, deliverable validity, and actual side effects using the adapter's recipe.
+- Use `references/behavioral-scenarios.md` only for an explicit `skill-maintenance` review or when a listed case occurs in a real run; ordinary closure has no matrix or probe-disposition obligation.
 
 ## Output
 
-State the workflow and lane, runtime, run slug, resume point, stages dispatched,
-gate outcomes, continuation/tier fallbacks, and permission-preflight result.
+For a run, state its resume point, dispatched stages, gate decisions, validated outputs, effective settings, stale or held stages, fallback or conflict, and next action. For one headless dispatch, state exit, validated result, isolation finding, and side effects. Report success or failure against the task's acceptance checks and any remaining risk.
 
 ## References
 
-- `references/runtime-contract.md` — the runtime-neutral workflow contract and
-  the ten-capability model + capability matrix. Read first, every run.
-- `references/claude-adapter.md` — Claude Code projection (`Agent` /
-  `SendMessage` / `AskUserQuestion`; enforced model + permissions).
-- `references/codex-adapter.md` — Codex projection: in-process subagents vs.
-  headless `codex exec`, advisory model tier, fail-closed permission preflight,
-  and the ad-hoc headless-dispatch recipe.
-- `references/behavioral-scenarios.md` — trigger / near-miss / continuation /
-  gate / tier / resume / validation / sandbox scenarios with dated evidence
-  states; use it to select the next unobserved live variant rather than
-  repeating already-proven mechanics.
-- `references/brain-profile.md` — optional brain checkout detection and the
-  handoff to its canonical workflow binding; do not load elsewhere.
-- `references/gpt-review-howto.md` — worked how-to for the ad-hoc `codex exec
-  review` second-opinion dispatch (commands, quirks, subscription-only auth);
-  the concrete companion to the codex-adapter's headless-dispatch recipe.
+- How do stage state, staleness, compute stages, capability mapping, and recovery work for a declared run? `references/runtime-contract.md`
+- What is specific to Claude Code workers, long-running stages, and isolation? `references/claude-adapter.md`
+- How is a Codex stage or a one-off headless `codex exec` review dispatched and checked? `references/codex-adapter.md`
+- Which cases should a maintenance review test this skill against? `references/behavioral-scenarios.md`

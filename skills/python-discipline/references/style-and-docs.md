@@ -8,7 +8,7 @@ Naming, formatting, signatures, imports, docstrings, and comments. Read while wr
 - **snake_case** for functions, variables, modules, package names.
 - **PascalCase** for class names.
 - **SCREAMING_SNAKE** for genuinely constant module-level values, sparingly.
-- **Files:** `kebab-case.py` for scripts, `snake_case.py` for importable modules. The Python module-naming rule (importability) wins where they conflict.
+- **Files:** `snake_case.py` for scripts and importable modules alike.
 - **4-space indent**, no tabs.
 - **88-character line length** maximum (Black/Ruff default; raise to 100 only if the touched file already does).
 - **Double quotes `"`** for strings (Black/Ruff default). Use single quotes only inside strings that already contain double quotes.
@@ -94,6 +94,7 @@ def trim_above(values: list[float], threshold: float = 0.0) -> list[float]:
 
 - One-liner docstrings are acceptable for trivial functions where the type hints already document the contract.
 - Internal helpers (`_leading_underscore`) still need a one-line docstring stating their purpose.
+- In existing code that lacks hints or docstrings, add them to the functions you change and leave the rest; minimal diff outranks backfilling a file.
 - Keep `Args:` and `Returns:` descriptions to one line where possible.
 
 ## Comments

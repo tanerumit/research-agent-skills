@@ -1,0 +1,43 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{ python_package_name }}"
+version = "0.0.1"
+description = "{{ description }}"
+readme = "{% if (kind == 'r-package' and with_python) %}python/README.md{% else %}README.md{% endif %}"
+license = { text = "{{ license }}" }
+authors = [
+  { name = "{{ author_name }}", email = "{{ author_email }}" },
+]
+requires-python = ">={{ python_version_min }}"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.0",
+  "pytest-cov",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["{% if (kind == 'r-package' and with_python) %}python/{{ python_package_name }}{% else %}src/{{ python_package_name }}{% endif %}"]
+
+[tool.pytest.ini_options]
+testpaths = ["{% if (kind == 'r-package' and with_python) %}python/tests{% else %}tests{% endif %}"]
+addopts = "--tb=short"
+cache_dir = ".tmp/cache/pytest"
+
+[tool.ruff]
+line-length = 88
+cache-dir = ".tmp/cache/ruff"
+src = ["{% if (kind == 'r-package' and with_python) %}python{% else %}src{% endif %}"]
+
+[tool.mypy]
+cache_dir = ".tmp/cache/mypy"
+
+[tool.coverage.run]
+data_file = ".tmp/cache/coverage/.coverage"
+
+[tool.coverage.html]
+directory = ".tmp/cache/coverage/html"

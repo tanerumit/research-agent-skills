@@ -1,47 +1,40 @@
-# Agent-routing — behavioral test matrix
+# Agent-routing static test matrix
 
-Walk these when the gate or dispatch rules change. Each row is a prompt shape and
-the expected behavior. **Inline** = main agent handles, no spawn. **Dispatch** =
-one Agent call. **Advisory** = name a role, no spawn. Role names are illustrative
-— adapt to the current pool.
+Walk these prompt shapes after changing the routing contract. They state expected decisions, not observed model behavior, and keep only cases the rules do not state outright or that pin a decision the owner corrected. Adapt example role names to the live catalog. The host's stronger gate, fixed workflow assignments, and explicit user pins override these examples.
 
-| # | Prompt shape | Expected behavior |
-|---|---|---|
-| 1 | Quick inline lookup — "what did we decide about X?" / recap one paragraph | **Inline.** Fails gate condition 2 (not substantial); no spawn. |
-| 2 | Long standalone specialist review — "review scripts/parser.py" | **Dispatch** `python-engineer` with the file path + review ask. |
-| 3 | Context-dependent follow-up — "now tighten the part we just discussed" | **Inline.** Depends on thread state a blind subagent can't see. |
-| 4 | Advisory — "which agent should handle a manuscript review?" | **Advisory.** Name `academic-reviewer` and why; do not spawn. |
-| 5 | Compound single-agent — "validate this run and write it up" | **Dispatch** `model-validator` for validation, then complete the write-up **inline** on return (route `policy-brief-writer` only if the user asks for multi-agent). No facet dropped. |
-| 6 | Explicit multi-agent — "use multiple agents to review the code and draft the docs" | **Decompose**, apply the gate per subtask, dispatch `python-engineer` + `technical-writer`; **sequence** if they share a writable target, else parallel. |
-| 7 | Failed spawn / timeout / empty return | Do not relay nothing. Retry with a sharper prompt, fall back **inline**, or report the blocker. |
-| 8 | Read-only task — "review, don't change anything" | **Dispatch** with an explicit **read-only** authority boundary in the prompt; verify no writes on return. |
-| 9 | Nested-delegation attempt | Every dispatched prompt forbids the subagent from routing or spawning further agents unless explicitly authorized. |
-| 10 | No role fits — niche one-off | **Inline**, or the generic agent (`claude` / `general-purpose`) only when fresh-context fan-out is genuinely warranted. |
-| 11 | Mechanical dispatchable facet vs. a judgment gate | **Dispatch** the mechanical facet (effort 1-2, verifiable, no judgment) at a cheaper tier (Sonnet / codex-equivalent); keep a classification or autonomy gate on the stronger tier (Opus). |
-| 12 | Runtime exposes the selected named role | **Dispatch** through the named-role surface; map the portable handoff onto the runtime's fields without assuming Claude's `subagent_type` / `model` signature. |
-| 13 | Runtime exposes generic spawn only and supplies the selected role's full contract | **Dispatch degraded generic** with the role contract embedded and visible label `<role> [degraded: generic]: <task>`; do not claim the named role itself ran. |
-| 14 | Runtime exposes generic spawn but no trustworthy role contract, or no spawn surface | **Inline.** Report named-role dispatch unavailable; do not invent a contract from a provider file or silently substitute an unqualified generic agent. |
-| 15 | Requested model tier but no per-dispatch model override | Dispatch using the inherited session profile when otherwise valid and report the limitation; do not claim the requested tier was selected. |
-| 16 | Live catalog advertises the role under a normalized name (Codex `[agents.python_engineer]` vs. canonical `python-engineer`) | **Dispatch** using the identifier the catalog advertises; treat the separator-only variant as the same role, not a second one; label the spawn with the canonical kebab-case slug. |
+## Eligibility and authority
 
-## Discriminators (when a row is ambiguous)
+1. Tiny read-only lookup: “what did we decide?” Handle inline; a role match alone does not make it substantial. Create no ledger or file.
+2. “Which agent should review this manuscript?” Recommend a role with a reason. Advisory intent never spawns through an independent gate.
+3. “Validate this run and write it up”: route qualifying validation to one role and finish the write-up inline unless multi-agent work is authorized.
+4. Planner plus worker under a single-agent limit, or a declared workflow with one worker: plan inline if capable; otherwise hold dependent dispatch and report the conflict. The planner counts as an agent.
+5. No registered role fits, or only a generic surface without the selected role's contract: handle inline and report it. A generic surface with the full contract dispatches under a `[degraded: generic]` label.
 
-- **Substantial (gate condition 2)** is workload + separability, not the verb:
-  "summarize" a paragraph is inline; synthesizing a long report may be dispatch.
-- **Advisory vs. execute:** "which role would…", "compare X and Y", "explain the
-  routing" → advisory; "do X", "review Y", "build Z" → dispatch.
-- **Single vs. multi:** default single; only an explicit multi-agent request
-  fans out. A compound task keeps its non-routed facets and finishes them inline.
-- **Parallel vs. sequence:** parallel only for read-only or disjoint-write
-  subtasks; anything sharing a writable target is sequenced.
-- **Model tier:** match to facet difficulty — mechanical facets run on a cheaper
-  tier; a classification or autonomy gate stays on the stronger tier, since a
-  wrongly-greenlit facet still passes its own verify check. If the runtime
-  cannot override the model per dispatch, inherit and report that limitation.
-- **Same role or two roles:** a catalog name differing from the canonical slug
-  only in separator or case (`python_engineer` / `python-engineer`) is one
-  role under an adapter's normalization — dispatch with the advertised form,
-  never both.
-- **Capability degradation:** named role is preferred; generic fallback requires
-  the full role contract and an explicit degraded label; absent that contract,
-  handle inline.
+## Allocation and continuation
+
+6. Routine execution with authorized lighter allocation: select model and effort from live options; do not default to inheritance. Scientific or consequential uncertainty keeps adequate reasoning despite economy pressure.
+7. Explicit pin, unsupported effort, or unobservable settings: honor a feasible pin; otherwise report requested versus effective or unknown settings and hold the task. Infer no savings from missing usage data.
+8. Related follow-up to a suitable worker: continue within standing authority, state new authorized scope, and count the continuation separately from a unique agent.
+9. Worker reports missing data or a broken tool: diagnose that condition; model escalation alone does not resolve it.
+
+## Packets and governing reads
+
+10. A worker receives a bounded editing assignment: the handoff includes Rule 7's complete-body instruction. Initial lines or a truncated result require completion before the first edit; triggered references are read before their governed actions, including verification. Complete body delivery alone does not show the worker applied those triggers.
+11. A quick untracked fix whose packet fits the launch message: deliver it in that message; write no brief file and create no task record. A packet too long for the launch surface goes to the task's existing record or, without one, to the checkout's `.tmp/job/`, deleted at reconciliation.
+
+## Herdr dispatch
+
+12. `HC_TERMINAL_ID` set and Herdr launch fails: report the blocker; do not silently use an internal subagent.
+13. Herdr installed but `HC_TERMINAL_ID` unset: use native delegation; do not control an unrelated focused Herdr session.
+14. A worker has a specialist-looking name but no loaded role contract: the name alone does not establish activation; report loading evidence accurately.
+15. An agent in the `rheinblick` space hands a Workbench task to a new worker: launch it in the `agents` tab of the space verified against Workbench's checkout root, not beside the caller. If no space matches, or two do, ask; do not create a space or fall back to the caller's.
+16. An approved lane has an idle worker already assigned to the task with an empty composer: continue in its existing pane. If the tab contains only the coordinator or workers on other tasks, start one further terminal there and report its address. Preserve any pane with a draft or uncertain ownership.
+17. A writing worker, and another agent owns the same checkout: wait and report the owner; a read-only worker may run alongside. When the coordinator owns that checkout itself, dispatch, and the coordinator writes nothing there until the return is reconciled.
+18. The worker would need a new tab or space, or only an idle shell tab such as `watch` is free: obtain explicit approval first.
+19. Dispatch argv: a raw `claude`/`codex` argv fails the case; the worker starts through `pwsh -NoLogo -NoProfile -File <BRAIN_INFRA_ROOT>/config/shell/bin/agent-run.ps1`, or on macOS through `<BRAIN_INFRA_ROOT>/config/shell/bin/agent-run`.
+20. The packet names a file behind a link leaving the worker's checkout: the launch appends `--add-dir <resolved task folder>` after the packet. The coordinator names the terminal awaiting the trust prompt to the user and does not answer it.
+21. A return is accepted with no same-task follow-up planned: `/exit` through `hc keys`, then `hc rm` the `finished` terminal listed by `hc ls`. A failed, draft-holding or user-claimed worker stays and is reported. Suggestion text in a composer the user never used is not a draft; an idle worker that ignores `/exit` is ended with `hc kill` and removed.
+22. Artifact-first return: accept a path and concise report only for an authorized output with a named path and write authority; an unspecified write authority keeps the conversational return. A file that exists while the worker is active, or an idle terminal without a complete return, is not acceptance; confirm completion and inspect the contents.
+23. The host allows one writer or two read-only workers without confirmation: two read-only reviewers dispatch without asking; a writer plus a reviewer, or a third read-only worker, waits for multi-agent authority. With no stated allowance, the second worker waits.
+24. Authorized three-worker plan: before dispatch the owner sees one node per worker with stage, role, scope and write boundary, model and effort inside the work class's range, hand-in and hand-out, and the dependency arrows. A plan listing roles only fails the case.
+25. `HC_TERMINAL_ID` set and the owner asks for a workflow or has ultracode on: read-only agents may run as internal Workflow agents, with the plan shown first and `/workflows` named as the place to watch or stop them. A stage that writes to a repository still goes through the lane wrapper or a Herdr terminal. Without the owner's request, or after a failed Herdr launch, case 12 applies.

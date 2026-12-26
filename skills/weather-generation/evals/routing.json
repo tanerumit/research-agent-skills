@@ -1,0 +1,5 @@
+[
+  {"id": "direct", "query": "Choose a stochastic weather generator for a multisite daily rainfall and temperature ensemble. How should we validate it?", "should_trigger": true},
+  {"id": "paraphrase", "query": "We have 40 winters of observations. We need many plausible sequences for the reservoir and the driest years must cluster realistically. How would you construct and test the inputs?", "should_trigger": true},
+  {"id": "neighbour", "query": "Compute seasonal temperature and precipitation change factors from this CMIP6 ensemble relative to its historical period.", "should_trigger": false, "expected_skill": "climate-projections"}
+]

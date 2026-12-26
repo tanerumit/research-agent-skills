@@ -31,8 +31,8 @@ For each concept, find the visual pattern that mirrors its behavior:
 | Compares two things | **Side-by-side** (parallel with contrast) |
 | Separates into phases | **Gap/Break** (visual separation between sections) |
 
-### Step 3: Ensure Variety
-For multi-concept diagrams: **each major concept must use a different visual pattern**. No uniform cards or grids.
+### Step 3: Check semantic consistency
+Use the same visual pattern for equivalent roles. Vary geometry when it communicates a different relationship or behaviour; grids can support direct comparison.
 
 ### Step 4: Sketch the Flow
 Before JSON, mentally trace how the eye moves through the diagram. There should be a clear visual story.
@@ -40,14 +40,14 @@ Before JSON, mentally trace how the eye moves through the diagram. There should 
 ### Step 5: Generate JSON
 Only now create the Excalidraw elements. **See below for how to handle large diagrams.**
 
-### Step 6: Render & Validate (MANDATORY)
-After generating the JSON, you MUST run the render-view-fix loop until the diagram looks right. This is not optional — see the **Render & Validate** section below for the full process.
+### Step 6: Render & Validate
+Render, inspect, and fix when a renderer is available. Otherwise check structure and bindings and report visual validation as incomplete. See `quality-checklist.md`; JSON checks alone do not establish visual quality.
 
 ---
 
 ## Large / Comprehensive Diagram Strategy
 
-**For comprehensive or technical diagrams, you MUST build the JSON one section at a time.** Do NOT attempt to generate the entire file in a single pass. This is a hard constraint — Claude Code has a ~32,000 token output limit per response, and a comprehensive diagram easily exceeds that in one shot. Even if it didn't, generating everything at once leads to worse quality. Section-by-section is better in every way.
+**Build comprehensive or technical diagrams one section at a time** rather than in a single pass. A comprehensive diagram can exceed one response's output budget, and section-by-section generation gives better layout even when it would fit.
 
 ### The Section-by-Section Workflow
 
@@ -90,35 +90,22 @@ Each section should be independently understandable: its elements, internal arro
 
 ### When a Generator Script Is Appropriate
 
-> **Provisional rule (evidence: n=1).** This guidance is based on a single
-> successful 70-element publication figure. Revisit after 2–3 more diagrams
-> built with a generator — if the indirection costs the previous rule warned
-> about reappear, harden the hand-crafted default and roll this back.
+> **Provisional rule (evidence: n=1).** This guidance is based on a single successful 70-element publication figure. Revisit after 2–3 more diagrams built with a generator — if the indirection costs the previous rule warned about reappear, harden the hand-crafted default and roll this back.
 
-Hand-crafted JSON is the default — it forces engagement with each element and
-keeps debugging direct. A small Python (or Node) generator beside the
-`.excalidraw` file is a better choice when **all** of these hold:
+Hand-crafted JSON is the default — it forces engagement with each element and keeps debugging direct. A small Python (or Node) generator beside the `.excalidraw` file is a better choice when **all** of these hold:
 
-- The diagram has regular repeated structure — equal-width rows, fan-out/fan-in
-  spines, grids, timelines — where coordinates come from layout math, not
-  freehand placement.
-- Element count is large enough (~30+) that hand-editing coordinate tweaks
-  becomes tedious and error-prone.
-- You expect to iterate on layout (row spacing, column count, label wording)
-  more than once before final render.
+- The diagram has regular repeated structure — equal-width rows, fan-out/fan-in spines, grids, timelines — where coordinates come from layout math, not freehand placement.
+- Element count is large enough (~30+) that hand-editing coordinate tweaks becomes tedious and error-prone.
+- You expect to iterate on layout (row spacing, column count, label wording) more than once before final render.
 - The script's logic is shorter and clearer than the JSON it emits.
 
 When you use a generator:
 
-- Commit it next to the `.excalidraw` file (e.g. `build_v2.py`) so the diagram
-  is reproducible — the JSON output is no longer the source of truth.
-- Use stable seeds (`random.seed(...)`) so element IDs do not churn between
-  runs.
-- After generation, still run the render-validate loop in Phase 3 — the
-  generator does not relieve you of visual inspection.
+- Commit it next to the `.excalidraw` file (e.g. `build_v2.py`) so the diagram is reproducible — the JSON output is no longer the source of truth.
+- Use stable seeds (`random.seed(...)`) so element IDs do not churn between runs.
+- After generation, still run the render-validate loop in Phase 3 — the generator does not relieve you of visual inspection.
 
-For irregular illustrative diagrams (concept maps, mental models, one-off
-explanatory figures) hand-crafted JSON remains the right tool.
+For irregular illustrative diagrams (concept maps, mental models, one-off explanatory figures) hand-crafted JSON remains the right tool.
 
 ---
 

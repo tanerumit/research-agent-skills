@@ -199,6 +199,6 @@ const initial = entries[0];
 
 Per Design Principle 2, push the baseline entry unconditionally — don't gate it on its data being non-empty, or its `empty` message is unreachable and the chip vanishes precisely when the baseline emptied out. A `note:` field on the baseline entry is what carries the framing sentence the deleted section's prose used to.
 
-Say in the section subtitle that the strip is selectable ("Pick a chip to see…"). A reader who doesn't recognise the buttons as a selector reads the page as showing only the default entry.
+Make the strip read as a selector: highlight the active chip and title the detail with its name. A reader who doesn't recognise the buttons reads the page as showing only the default entry, so where those cues are not enough, add a subtitle ("Pick a chip to see…").
 
 ---

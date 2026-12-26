@@ -50,19 +50,21 @@
 //     searchChannel: "search",
 //   });
 //
-// Each cell is an HTML string. For internal links:
-//   `<a data-href="${path}" href="${path}" class="internal-link">${label}</a>`
+// Each cell is an intentional HTML string. Use the escaped builders from
+// recipes-cells.md, with raw path/URL and literal label text. For internal links:
+//   link(path, label)
 // For external links:
-//   `<a href="${url}" target="_blank" rel="noopener" class="external-link">${label}</a>`
+//   xlink(url, label)
 //
 // Features:
-//   - live filter input across all visible cells (HTML stripped before match)
+//   - live filter input across all visible cells (HTML parsed, entities decoded)
 //   - row count display ("5 of 42")
 //   - click-to-sort with ▲/▼ arrow + accent on active column
 //   - keyboard support: TH is tabbable; Enter/Space toggles sort
 //   - aria-sort attribute updated for screen readers
 //   - chip filter strip (inline) or cross-block event channel
-//   - self-cleaning document listeners (safe across Dataview re-renders)
+//   - document listeners that end with the redraw or the note, and keep a
+//     page in a background tab up to date
 
 const {
   columns, rows, sortValues, searchPlaceholder,
@@ -86,11 +88,13 @@ const root = dv.container;
 root.addClass("dashboard-sortable");
 
 function plain(html) {
-  return String(html == null ? "" : html)
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const template = document.createElement("template");
+  template.innerHTML = String(html ?? "");
+  for (const el of template.content.querySelectorAll("*")) {
+    el.prepend(" ");
+    el.append(" ");
+  }
+  return template.content.textContent.replace(/\s+/g, " ").trim();
 }
 
 // Pair each row with a chip value once. Either supplied explicitly via
@@ -282,69 +286,21 @@ if (search) search.addEventListener("input", () => {
   searchTimer = window.setTimeout(render, 125);
 });
 
-// Dataview can replace a container without any filter event ever firing.
-// Observe that lifecycle so document listeners are removed immediately (belt
-// and braces on top of the per-listener `isConnected` guards below).
-const cleanups = [];
-const dispose = () => {
-  window.clearTimeout(searchTimer);
-  for (const cleanup of cleanups.splice(0)) cleanup();
-};
-const lifecycle = new MutationObserver(() => {
-  if (!root.isConnected) {
-    lifecycle.disconnect();
-    dispose();
-  }
-});
-lifecycle.observe(document.body, { childList: true, subtree: true });
-
-// Cross-block search channel — refilter when a shared search input above
-// the dashboard dispatches `dashboard-filter:<searchChannel>`. Self-cleaning.
-if (searchChannel) {
-  const evt = `dashboard-filter:${searchChannel}`;
-  const handler = (ev) => {
-    if (!root.isConnected) {
-      document.removeEventListener(evt, handler);
-      return;
-    }
-    state.searchQuery = String((ev.detail && ev.detail.value) || "").trim().toLowerCase();
-    render();
-  };
-  document.addEventListener(evt, handler);
-  cleanups.push(() => document.removeEventListener(evt, handler));
-}
-
-// Cross-block channel — refilter on chip changes from a shared chip strip.
-// Self-cleaning: the listener removes itself once dv.container is detached
-// (which happens whenever Dataview re-runs the block).
-if (eventChannel) {
-  const evt = `dashboard-filter:${eventChannel}`;
-  const handler = (ev) => {
-    if (!root.isConnected) {
-      document.removeEventListener(evt, handler);
-      return;
-    }
-    state.chipValue = String((ev.detail && ev.detail.value) || "");
-    render();
-  };
-  document.addEventListener(evt, handler);
-  cleanups.push(() => document.removeEventListener(evt, handler));
-}
-
-// One self-cleaning listener per extra channel (e.g. a second chip strip
-// that ANDs with the primary theme strip).
-for (const f of extras) {
-  const evt = `dashboard-filter:${f.channel}`;
-  const handler = (ev) => {
-    if (!root.isConnected) {
-      document.removeEventListener(evt, handler);
-      return;
-    }
-    state.extraValues[f.channel] = String((ev.detail && ev.detail.value) || "");
-    render();
-  };
-  document.addEventListener(evt, handler);
-  cleanups.push(() => document.removeEventListener(evt, handler));
-}
+// Follow shared filters until a redraw replaces this table or the note closes.
+// A background tab leaves the document as well, but has to be current when the
+// reader returns, so `isConnected` is not the test. A redraw keeps `root` and
+// empties it, unless the block gave this view a box of its own.
+const life = new AbortController();
+// Dataview keeps this function until the note closes. A function written here,
+// or `abort` without a plain reason, would keep each replaced table in memory.
+dv.component.register(life.abort.bind(life));
+const follow = (channel, apply) => document.addEventListener(`dashboard-filter:${channel}`, (ev) => {
+  if (!root.parentElement || !root.contains(table)) return life.abort("replaced");
+  apply(String((ev.detail && ev.detail.value) || ""));
+  render();
+}, { signal: life.signal });
+if (searchChannel) follow(searchChannel, value => { state.searchQuery = value.trim().toLowerCase(); });
+if (eventChannel) follow(eventChannel, value => { state.chipValue = value; });
+for (const f of extras) follow(f.channel, value => { state.extraValues[f.channel] = value; });
 
 render();

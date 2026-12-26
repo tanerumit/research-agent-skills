@@ -4,6 +4,9 @@ Plain-string helpers with optional ANSI colour, gated on whether the stream is
 a TTY and the ``NO_COLOR`` convention. No third-party dependency and no
 coupling to any host formatting module — this file is deliberately standalone.
 """
+# mirrors console.py 0.18.0 — a deliberate minimal port of the console-formatting
+# conventions (colour wrappers, NO_COLOR/TTY gate, error block), not a vendored copy;
+# it has no ASCII-glyph fallback or width helpers. Re-check when that skill's version moves.
 from __future__ import annotations
 
 import os
@@ -11,6 +14,8 @@ import sys
 
 _RESET = "\033[0m"
 _CODES = {
+    "cyan": "\033[36m",
+    "blue": "\033[94m",
     "green": "\033[32m",
     "red": "\033[31m",
     "yellow": "\033[33m",
@@ -35,6 +40,14 @@ def _wrap(text: str, code: str) -> str:
 
 def green(text: str) -> str:
     return _wrap(text, "green")
+
+
+def cyan(text: str) -> str:
+    return _wrap(text, "cyan")
+
+
+def blue(text: str) -> str:
+    return _wrap(text, "blue")
 
 
 def red(text: str) -> str:

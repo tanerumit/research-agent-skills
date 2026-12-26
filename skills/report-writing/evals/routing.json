@@ -1,0 +1,30 @@
+[
+  {
+    "id": "direct",
+    "query": "Write a two-page decision brief for a provincial water department choosing between raising a reservoir dam crest by 3 m and a demand-management programme. Stress-test results: the dam raise keeps supply reliability above 95% for up to 15% less rainfall at a cost of 120 million; demand management keeps it above 95% for up to 8% less rainfall at 35 million and can be expanded in stages. Lead with the recommendation and state the conditions under which it would change.",
+    "should_trigger": true
+  },
+  {
+    "id": "paraphrase",
+    "query": "A development bank invited our group to submit a ten-page concept for a three-year project on drought early warning in a semi-arid basin. Their guidance says it will be scored on relevance to national priorities, a credible work plan, clear deliverables and a justified budget. Outline the document against those scoring criteria and draft the objectives and work-plan sections.",
+    "should_trigger": true
+  },
+  {
+    "id": "neighbour-scientific-writing",
+    "query": "Our consultancy assessment of coastal flood adaptation options for a port city produced a new method for combining sea-level rise uncertainty with staged adaptation pathways. We now want to publish the method in a peer-reviewed journal. Plan the paper's argument and section structure around its single contribution, and draft the Introduction in full paragraphs.",
+    "should_trigger": false,
+    "expected_skill": "scientific-writing"
+  },
+  {
+    "id": "neighbour-writing-revision",
+    "query": "The client returned our draft climate-risk assessment report with comments. Comment 1 on the findings paragraph: \"Unclear which finding matters most for our investment decision.\" Comment 2: \"Too much hedging; say what you are confident about.\" The paragraph reads: \"A range of potential impacts may be associated with climate change, which could possibly affect water availability to some extent, and in some cases this might have implications for supply, depending on assumptions.\" Revise the paragraph to address both comments and draft a short response to each comment.",
+    "should_trigger": false,
+    "expected_skill": "writing-revision"
+  },
+  {
+    "id": "neighbour-software-documentation",
+    "query": "Our R package for stochastic weather generation needs a method page on its documentation site. Write a technical note explaining how the wavelet-based simulation of annual precipitation works, what each user-facing parameter controls, and the assumptions users should know before applying the package to their own basin.",
+    "should_trigger": false,
+    "expected_skill": "software-documentation"
+  }
+]

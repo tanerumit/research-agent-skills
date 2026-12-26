@@ -11,6 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from todoboard import persistent, storage
+from todoboard.board import git_environment
+
 LOG_STUB = (
     "# LOG\n\n"
     "| Closed | ID | Item | Area |\n"
@@ -20,9 +23,9 @@ LOG_STUB = (
 
 def init_repo(path: Path) -> None:
     """Initialise a minimal git repo for the temp board."""
-    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
-    subprocess.run(["git", "config", "user.email", "t@e.st"], cwd=path, check=True)
-    subprocess.run(["git", "config", "user.name", "test"], cwd=path, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True, env=git_environment())
+    subprocess.run(["git", "config", "user.email", "t@e.st"], cwd=path, check=True, env=git_environment())
+    subprocess.run(["git", "config", "user.name", "test"], cwd=path, check=True, env=git_environment())
 
 
 def write_note(tasks: Path, stem: str, *, queue=None, area: str = "dev",
@@ -39,11 +42,30 @@ def write_note(tasks: Path, stem: str, *, queue=None, area: str = "dev",
 
 @pytest.fixture
 def board_repo(tmp_path: Path) -> Path:
-    """A temp git repo with an empty ``dev/tasks/`` board and a seeded LOG.md."""
+    """A temp git repo with an unadopted ``dev/tasks/`` board and a seeded LOG.md."""
     init_repo(tmp_path)
     (tmp_path / "dev" / "tasks").mkdir(parents=True)
     (tmp_path / "dev" / "LOG.md").write_text(LOG_STUB, encoding="utf-8")
     return tmp_path
+
+
+def initialize(root: Path) -> None:
+    """Adopt the board at ``root``: workflow policy, committed schema-2 metadata and a fresh fence."""
+    trunk = storage.git(root, "symbolic-ref", "--short", "HEAD")
+    (root / ".git-workflow.yml").write_text(f"trunk: {trunk}\nworktree_policy: always\n", encoding="utf-8")
+    (root / "dev/tasks/.board.yml").write_text(
+        "schema_version: 2\nnext_sequence: 1\n", encoding="utf-8")
+    commit_all(root)
+    storage.state_dir(root).mkdir()
+    with storage.locked(root):
+        storage.initialize_fence(root, new_clone=True, reason="fresh test clone")
+
+
+@pytest.fixture
+def adopted_repo(board_repo: Path) -> Path:
+    """``board_repo`` adopted as a schema-2 board, the only contract board commands accept."""
+    initialize(board_repo)
+    return board_repo
 
 
 def cells(line: str) -> list[str]:
@@ -71,5 +93,11 @@ def header_of(text: str, after: str = "# TODO") -> list[str]:
 
 
 def commit_all(path: Path) -> None:
-    subprocess.run(["git", "add", "-A"], cwd=path, check=True)
-    subprocess.run(["git", "commit", "-qm", "seed"], cwd=path, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=path, check=True, env=git_environment())
+    subprocess.run(["git", "commit", "-qm", "seed"], cwd=path, check=True, env=git_environment())
+
+
+def render_view(root: Path) -> str:
+    """Write the board's canonical Work view (``dev/TODO.md``) and return its text."""
+    persistent.render_work(root, force=True)
+    return (root / "dev" / "TODO.md").read_text(encoding="utf-8")

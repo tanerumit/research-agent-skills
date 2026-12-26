@@ -11,7 +11,7 @@ Use this when creating or reviewing workflow structure, `workflow/Snakefile`, `w
 - Keep workflow helpers in `workflow/lib/<name>.py`, imported rather than copy-pasted.
 - Place rule-called scripts under `workflow/scripts/` mirroring the calling rule, such as `<stage>/<verb>.py` or `.R`.
 - Use the canonical top-level layout: `config/`, `resources/` for retrieved/static inputs, `results/` for outputs, and `workflow/`.
-- Inside `workflow/`, prefer `rules/`, `envs/`, `scripts/`, `notebooks/`, `report/`, optional `profiles/default/`, and `Snakefile`.
+- Inside `workflow/`, prefer `rules/`, `envs/`, `scripts/`, `notebooks/`, `report/`, `schemas/`, optional `profiles/default/`, and `Snakefile`.
 - Avoid `__init__.py` at repo root unless `pyproject.toml` is present. Do not half-package.
 - Add `from snakemake.utils import min_version; min_version("<major.minor>")` when using version-sensitive features.
 
@@ -21,9 +21,9 @@ Use this when creating or reviewing workflow structure, `workflow/Snakefile`, `w
 - Load config with `configfile: "config/config.yaml"` from the canonical Snakefile.
 - Remember that `configfile:` paths are interpreted relative to the invocation working directory.
 - Snakemake merges `configfile:`, `--configfile`, and `--config` into the global `config` dict; command-line keys win.
-- Ship `config/schema.yaml` and validate immediately after parsing with `snakemake.utils.validate`.
+- Ship `workflow/schemas/config.schema.yaml` and validate immediately after parsing: `validate(config, "schemas/config.schema.yaml")`. A relative schema path resolves against the directory of the Snakefile that calls `validate`, not the working directory, so `"config/schema.yaml"` called from `workflow/Snakefile` looks for `workflow/config/schema.yaml`.
 - Use JSON Schema defaults deliberately; missing required keys should fail at parse time.
-- Validate tabular sample sheets too: load with pandas or Polars, then `validate(samples, "config/samples.schema.yaml")`.
+- Validate tabular sample sheets too: load with pandas or Polars, then `validate(samples, "schemas/samples.schema.yaml")`; the schema describes one row.
 - Use PEPs only for portable sample/project metadata. Keep workflow-specific knobs in ordinary config.
 - Keep one config per project. Avoid `*_linux.yml`/`*_windows.yml`; OS-specific paths derive from one root variable or CLI/profile settings.
 - Override specific keys via `--config k=v` for tests; do not duplicate production config under `tests/`.
@@ -33,5 +33,6 @@ Use this when creating or reviewing workflow structure, `workflow/Snakefile`, `w
 ## Paths
 
 - Keep output paths readable. Do not build every path from a central `outdir` string.
+- When an output root must be relocatable, or a workflow is reused as a module under another prefix, use pathvars (from 9.12): write `"<results>/{sample}.csv"` and override `results` through a `pathvars:` directive (global, per module or per rule) or the `pathvars` config key. The defaults `results`, `resources`, `logs`, `benchmarks`, `reports`, `stats` and `temp` (9.22) resolve to their own names. On an older pin, keep literal paths and relocate with `--directory`.
 - Use `workflow.source_path(...)` for auxiliary source files that live beside a Snakefile, especially in imported modules.
 - Use `workflow.source_path(...)` in `input:`, not `params:`, to avoid spurious reruns.

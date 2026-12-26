@@ -1,54 +1,25 @@
-# Suite cost — make the gate cheap, not narrow
+# Slow suites and selection
 
-Load when a suite is slow enough that someone proposes running less of it: "can we only test the files we changed", "the full suite takes too long to run before merging".
+Load when a required suite is too slow for its gate, or someone proposes a targeted subset instead. The repository owns the gate; this reference helps make a justified selection or cost decision.
 
-The full suite earns its place as the release gate precisely because it runs everything. When it becomes too slow to reach for, reduce its **cost**, not its **coverage**. Cost is nearly always fixable. Coverage lost to a selection heuristic is invisible exactly when it matters — the run is green, and the test that would have failed was never chosen.
+First identify the declared gate and the claim it protects. If a subset is permitted, include affected consumers even when their files did not change. Import or filename maps can miss source scanners, generated-contract tests, configuration readers, and integration paths. State what the selection covers, what it could miss, and where any omitted gate is expected to run. Do not claim that a targeted green run is equivalent to an unrun required suite.
 
-This is a policy question, not test craft: the discipline skills own how one test is written, this decides whether the gate is affordable enough to keep reaching for.
+Measure timing when suite optimization is needed or requested. Use the project's documented runner and representative conditions; avoid optimizing from an anecdote or an average that hides a slow tail. Depending on the evidence, reduce unnecessary setup/render/subprocess cost, parallelize where tests are independent, introduce useful tiers, or improve selection. Parallelism can expose shared fixtures, locks, databases, and filesystem state, so check those constraints before enabling it. There is no mandatory order among these options and no automatic full-suite run before every merge.
 
-## Measure first — the test count is rarely the cause
+For a long pytest run, include `--durations=10` and stream progress so slow cases and completion are observable. Check available resources before running several heavy suites concurrently; on a saturated machine, serialize them or use bounded workers when fixture independence permits. Leave unrelated jobs alone. With Conda, `conda run --no-capture-output -n <environment> ...` streams child output. Investigate measured slow setup and subprocess costs before adding parallelism or a result cache. Report a timeout and any discriminating rerun separately; a passing rerun does not make the original failure disappear.
 
-Suite runtime is almost always a short tail, not a broad average. Profile before designing anything:
+## Reuse after a follow-up change
 
-```bash
-pytest --durations=25 -q          # the slowest 25 tests, with times
-pytest --collect-only -q | tail -1 # how many tests there actually are
-```
+An equivalent candidate can reuse passing evidence with unchanged relevant dependencies and inputs. For a different candidate, review the complete delta since the applicable verified revision, including test readers and transitive consumers. State which claims changed, which remain valid, and which new checks cover the changed claims. Bind the review to the tested revisions and exact diff; later edits require an updated review and affected checks. Repeated follow-ups must account for the cumulative delta or use a project-supported evidence chain that validates every transition.
 
-```r
-testthat::test_local(reporter = testthat::ProgressReporter$new())  # per-file timings
-```
+For example, after a broad runtime change passes full and end-to-end gates, a console wording edit needs the ordinary local gate and affected console checks when control flow and parsed output remain unchanged. Retain the earlier workflow evidence with that rationale. A changed exit code, dependency, input, or uncertain consumer invalidates the corresponding claims and can require broader execution.
 
-A measured instance, one ~1,900-test Python suite at 873 s: the 0.46 s/test average invites "too many tests", and the distribution says otherwise. One 12-test file took 107 s (each test shelled out to a workflow planner), four figure tests in another file took 29 s between them, and 15 tests already carrying a `slow` label accounted for ~300 s. Deselecting whole files would have dropped hundreds of millisecond tests and left the tail untouched.
+Use the project's evidence mechanism; a path allowlist or successful focused command alone does not establish adequate coverage. Preserve failed/skipped-check refusals and evidence integrity. Report earlier retained claims separately from checks executed on the new candidate. This policy does not turn an earlier full-suite result into a full-suite pass on the new tree, or waive fresh release gates.
 
-## Fix cost in this order
+## Verification budget
 
-1. **Parallelise.** Most suites are independent tests on one core of many. `pytest-xdist -n auto`, `testthat` parallel workers. Coverage is unchanged, which is what makes this the first move rather than the last.
+The budget `SKILL.md` rule 8 sets is cumulative wall time. It includes diagnosis, environment and test repairs, reruns and required hooks; changing commands or agents does not reset it. Pause before expanding into unrelated defects or broader suites.
 
-   **Find the shared-state tests before enabling it.** Anything that writes to a fixture directory, launches a real subprocess against a shared tree, takes a lock, or touches a database will corrupt a sibling running concurrently. Grep for `subprocess`, `system2()`, and shared fixture paths, then pin those to one worker (`--dist loadfile`, an `xdist_group` marker) rather than hoping.
+At the limit, stop at a safe boundary and preserve evidence. Report completed checks, unverified claims, and the smallest next check with its estimated cost. Then wait for approval of a bounded extension, a narrower acceptance, or deferral; elapsed time and an earlier approval are not an extension.
 
-2. **Cut per-test cost where the cost is not the assertion.** Common and usually free:
-   - a figure rendered at **publication resolution** inside a test whose assertion is about structure — the dpi only affects the shipped artifact, so override it in a fixture. Expect a modest win and verify it: in one measured case four figure tests fell 29 s to 20 s, while sibling tests that *build* a figure without saving it did not move at all, because layout and draw dominated rasterisation.
-
-   **Re-measure in the same grouping.** A single-file run is dominated by import warm-up, so "this file went from 85 s to 44 s" compares two different things and overstates the win. Compare per-test durations, in the same file set, and normalise against a test the change cannot have affected — if those moved too, the machine drifted, not the code.
-   - a fixture rebuilt per test that could be session-scoped;
-   - a real subprocess launched where an in-process call answers the same question.
-
-3. **Tier with markers that actually deselect.** A fast tier that skips the contract/integration/slow classes, and a documented full tier. A marker that labels but deselects nothing is dead weight — wire it into a tier or delete it.
-
-4. **Only then consider selection**, and see below for why it is last.
-
-## Why "only test what changed" is the wrong lever
-
-Two classes of test are systematically missed by change-based selection, and both are the kind that catch real defects:
-
-- **Meta-tests that read source as text.** A test that scans files for a forbidden pattern — a banned import, a naming rule, a declared-output list, a licence header — has no import edge to the file it protects. Neither a filename map nor coverage-derived selection will connect them: coverage records which lines a test *executed*, and reading a file as text executes none of them.
-- **Tests whose name does not match the module they guard.** A helper guarded by a test named for its consumer, or a config list guarded by a suite named for the scheme it feeds rather than the file it reads.
-
-Both were observed in a single session's change: each caught a genuine defect — one of them would have crashed a pipeline rule at runtime, invisible to imports and to a dry run — and a changed-files heuristic would have selected neither.
-
-If selection is still wanted once cost is fixed, prefer coverage-derived tooling (`pytest-testmon`) over a hand-maintained map — a hand-maintained map rots silently, and is wrong precisely when it matters — and keep the full suite as the merge gate regardless.
-
-## The budget angle
-
-Running the full suite repeatedly within one task is a symptom of a **growing change**, not of a slow suite. The ladder pays for it once, at the gate. Having paid it three times, the signal is that the change outgrew its plan: batch the remaining work and run once, rather than making the suite cheaper to run four times.
+Record a follow-up review's candidate identities, impact rationale, retained claims and new checks with the project's evidence mechanism.

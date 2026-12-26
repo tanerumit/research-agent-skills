@@ -27,9 +27,9 @@ STATES = {
     "CLEANING",
     "QUARANTINED",
 }
-WRITABLE_STATE = "OCCUPIED"
 LOCK_WAIT_SECONDS = 2.0
 LOCK_POLL_SECONDS = 0.02
+REPLACE_ATTEMPTS = 50
 
 
 class RegistryError(RuntimeError):
@@ -168,7 +168,15 @@ def write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
             json.dumps(payload, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
-        os.replace(temporary, path)
+        # Windows refuses to replace a file while another process is reading it.
+        for attempt in range(1, REPLACE_ATTEMPTS + 1):
+            try:
+                os.replace(temporary, path)
+                break
+            except PermissionError:
+                if attempt == REPLACE_ATTEMPTS:
+                    raise
+                time.sleep(LOCK_POLL_SECONDS)
     finally:
         try:
             temporary.unlink(missing_ok=True)

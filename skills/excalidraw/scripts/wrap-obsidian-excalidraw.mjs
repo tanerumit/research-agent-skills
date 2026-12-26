@@ -16,6 +16,11 @@ if (!input || !output) {
   process.exit(2);
 }
 
+if (path.relative(input, output) === "") {
+  console.error(`Name another output file: writing ${output} would replace the source drawing.`);
+  process.exit(2);
+}
+
 const scene = JSON.parse(fs.readFileSync(input, "utf8"));
 if (scene.type !== "excalidraw") {
   throw new Error(`Expected scene.type === "excalidraw", got ${scene.type}`);
@@ -24,8 +29,17 @@ if (!Array.isArray(scene.elements) || scene.elements.length === 0) {
   throw new Error("Expected a non-empty scene.elements array");
 }
 
-const pluginMain = ".obsidian/plugins/obsidian-excalidraw-plugin/main.js";
-const pluginManifest = ".obsidian/plugins/obsidian-excalidraw-plugin/manifest.json";
+// The plugin is installed in the vault, which need not be the current folder.
+const pluginDirs = [".", process.env.BRAIN_ROOT || "."].map((root) =>
+  path.join(root, ".obsidian/plugins/obsidian-excalidraw-plugin")
+);
+const pluginDir = pluginDirs.find((dir) => fs.existsSync(path.join(dir, "main.js")));
+if (!pluginDir) {
+  console.error("Excalidraw plugin not found: run this from the vault, or set BRAIN_ROOT to it.");
+  process.exit(1);
+}
+const pluginMain = path.join(pluginDir, "main.js");
+const pluginManifest = path.join(pluginDir, "manifest.json");
 const pluginVersion = fs.existsSync(pluginManifest)
   ? JSON.parse(fs.readFileSync(pluginManifest, "utf8")).version
   : null;

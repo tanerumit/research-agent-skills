@@ -1,11 +1,6 @@
 # Variants and naming
 
-Load when reconciling the method family's many labels. These are not rival
-methods so much as one family — the five-stage arc in `SKILL.md` — viewed from
-different institutional and disciplinary vantage points ([@fowler-2024](bibliography.md#^fowler-2024); [@ray-2019](bibliography.md#^ray-2019)).
-"Scenario-neutral" is itself somewhat misleading: the method still defines a
-scenario at every point it tests; it reduces *dependence on GCM scenarios* rather
-than abandoning scenarios [@fowler-2024](bibliography.md#^fowler-2024).
+Load when reconciling the method family's many labels. These are not rival methods so much as one family — the five-stage arc in `SKILL.md` — viewed from different institutional and disciplinary vantage points ([@fowler-2024](bibliography.md#^fowler-2024); [@ray-2019](bibliography.md#^ray-2019)). "Scenario-neutral" is itself somewhat misleading: the method still defines a scenario at every point it tests; it reduces *dependence on GCM scenarios* rather than abandoning scenarios [@fowler-2024](bibliography.md#^fowler-2024).
 
 ## The labels
 
@@ -20,23 +15,9 @@ than abandoning scenarios [@fowler-2024](bibliography.md#^fowler-2024).
 
 ## The live disagreement — surface it, do not resolve it
 
-The sources do not agree on how aggressively to pursue robustness, and the
-disagreement should be named rather than smoothed over.
+The sources do not agree on how aggressively to pursue robustness, and the disagreement should be named rather than smoothed over.
 
-- The **decision-scaling / DTF tradition** is robustness-forward: it treats the
-  stress test as the engine for surfacing and reducing vulnerabilities and
-  reaches readily for DMDU machinery in its risk-management phase
-  ([@brown-2012](bibliography.md#^brown-2012); [@ray-brown-2015](bibliography.md#^ray-brown-2015); [@ray-2019](bibliography.md#^ray-2019)).
-- The **CRIDA / agency-planning tradition** is robustness-skeptical and
-  tiered-effort-first: it starts vulnerability assessment in the
-  business-as-usual quadrant and deviates from conventional planning only when a
-  demonstrated Level of Concern justifies it, and is critical of robust decision
-  making applied to widely divergent worst-case ensembles
-  ([@manous-2021](bibliography.md#^manous-2021); [@mendoza-2018](bibliography.md#^mendoza-2018)).
+- The **decision-scaling / DTF tradition** is robustness-forward: it treats the stress test as the engine for surfacing and reducing vulnerabilities and reaches readily for DMDU machinery in its risk-management phase ([@brown-2012](bibliography.md#^brown-2012); [@ray-brown-2015](bibliography.md#^ray-brown-2015); [@ray-2019](bibliography.md#^ray-2019)).
+- The **CRIDA / agency-planning tradition** is robustness-skeptical and tiered-effort-first: it starts vulnerability assessment in the business-as-usual quadrant and deviates from conventional planning only when a demonstrated Level of Concern justifies it, and is critical of robust decision making applied to widely divergent worst-case ensembles ([@manous-2021](bibliography.md#^manous-2021); [@mendoza-2018](bibliography.md#^mendoza-2018)).
 
-Read the two as complementary framings of the same workflow calibrated to
-different institutional risk appetites — the DTF supplying the quantitative core,
-CRIDA supplying the effort-allocation gate — not as rival methods
-([@manous-2021](bibliography.md#^manous-2021); [@ray-2019](bibliography.md#^ray-2019)). The review literature treats the bottom-up family as
-the prominent, still-evolving alternative to top-down assessment without
-declaring the robustness-calibration question settled [@fowler-2024](bibliography.md#^fowler-2024).
+Read the two as complementary framings of the same workflow calibrated to different institutional risk appetites — the DTF supplying the quantitative core, CRIDA supplying the effort-allocation gate — not as rival methods ([@manous-2021](bibliography.md#^manous-2021); [@ray-2019](bibliography.md#^ray-2019)). The review literature treats the bottom-up family as the prominent, still-evolving alternative to top-down assessment without declaring the robustness-calibration question settled [@fowler-2024](bibliography.md#^fowler-2024).

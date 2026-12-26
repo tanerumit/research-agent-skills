@@ -1,4 +1,5 @@
 """Tests for runtime root resolution (todoboard.paths)."""
+# covers: skills/todo-board/todoboard/paths.py
 from __future__ import annotations
 
 import pytest
@@ -18,9 +19,27 @@ def test_find_root_at_root_itself(tmp_path):
     assert paths.find_root(tmp_path) == tmp_path.resolve()
 
 
-def test_find_root_raises_when_absent(tmp_path):
+def test_find_root_raises_when_absent(tmp_path, monkeypatch):
+    base = tmp_path.resolve()
+    candidates = [root / "dev" / "tasks" for root in (base, *base.parents)]
+    checked = []
+    real_is_dir = paths.Path.is_dir
+
+    def absent_board(path):
+        # Model an absent board even when tmp_path sits inside a host project.
+        if path in candidates:
+            checked.append(path)
+            return False
+        return real_is_dir(path)
+
+    real_is_file = paths.Path.is_file
+    ledgers = [root / "dev" / "LOG.md" for root in (base, *base.parents)]
+    monkeypatch.setattr(paths.Path, "is_file",
+                        lambda path: False if path in ledgers else real_is_file(path))
+    monkeypatch.setattr(paths.Path, "is_dir", absent_board)
     with pytest.raises(paths.RootNotFound):
         paths.find_root(tmp_path)
+    assert checked == candidates
 
 
 def test_resolve_explicit_root(tmp_path):
