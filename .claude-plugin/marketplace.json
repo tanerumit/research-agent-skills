@@ -1,0 +1,37 @@
+{
+  "name": "research-agent-skills",
+  "owner": { "name": "tanerumit" },
+  "metadata": {
+    "description": "Skills for climate and water research, scientific writing and review."
+  },
+  "plugins": [
+    {
+      "name": "climate-water",
+      "description": "Climate risk and hydrology: stress testing, robustness, projections, hydrological modeling and indicators.",
+      "source": "./skills",
+      "strict": false,
+      "skills": [
+        "./climate-stress-testing",
+        "./robustness-metrics",
+        "./climate-projections",
+        "./hydrologic-modeling",
+        "./hydro-indicators"
+      ]
+    },
+    {
+      "name": "research-writing",
+      "description": "Research and writing: manuscripts, reports, revision, evidence, literature reviews, slides and figures.",
+      "source": "./skills",
+      "strict": false,
+      "skills": [
+        "./scientific-writing",
+        "./report-writing",
+        "./writing-revision",
+        "./claim-evaluation",
+        "./literature-review",
+        "./scientific-slides",
+        "./data-visualization"
+      ]
+    }
+  ]
+}
